@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Plus, Search, ShieldCheck } from 'lucide-react';
+import { Activity, CheckCircle2, Clock, Plus, Search, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard, buildSeriesFromDates } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 import { fmtDateTime, fmtEnum, sortByNameAsc } from '../../lib/utils';
@@ -133,8 +134,8 @@ export function EndoscopyPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Endoscopy Unit</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Endoscopy Unit</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Procedure-accurate findings, Boston bowel prep score, sedation logs, biopsy/histopathology tracking, and IPC/CSSD HLD scope reprocessing.
           </p>
         </div>
@@ -144,11 +145,50 @@ export function EndoscopyPage() {
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="p-4"><p className="text-xs font-medium text-slate-500">Total Procedures</p><p className="text-2xl font-bold mt-1">{rows.length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-emerald-600">Scopes Sterile / Ready</p><p className="text-2xl font-bold text-emerald-600 mt-1">{rows.filter((r) => ['STERILE_READY', 'PASSED'].includes(r.hldStatus)).length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-amber-600">In HLD Reprocessing</p><p className="text-2xl font-bold text-amber-600 mt-1">{rows.filter((r) => r.hldStatus === 'IN_REPROCESSING').length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-blue-600">Biopsies Pending</p><p className="text-2xl font-bold text-blue-600 mt-1">{rows.filter((r) => r.histopathologyStatus === 'PENDING').length}</p></Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          title="Total Procedures"
+          value={rows.length}
+          icon={Activity}
+          tone="sky"
+          loading={isLoading}
+          subtitle="GI & endoscopic studies"
+          sparkData={buildSeriesFromDates(rows, (r: any) => r.performedAt)}
+          trendIcon="activity"
+        />
+        <KpiCard
+          title="Scopes Sterile / Ready"
+          value={rows.filter((r) => ['STERILE_READY', 'PASSED'].includes(r.hldStatus)).length}
+          icon={ShieldCheck}
+          tone="lime"
+          loading={isLoading}
+          subtitle="Passed HLD reprocessing"
+          progress={
+            rows.length > 0
+              ? Math.round((rows.filter((r) => ['STERILE_READY', 'PASSED'].includes(r.hldStatus)).length / rows.length) * 100)
+              : 0
+          }
+          trendIcon="none"
+        />
+        <KpiCard
+          title="In HLD Reprocessing"
+          value={rows.filter((r) => r.hldStatus === 'IN_REPROCESSING').length}
+          icon={Clock}
+          tone="butter"
+          loading={isLoading}
+          subtitle="CSSD disinfection cycle"
+          badge={rows.some((r) => r.hldStatus === 'IN_REPROCESSING') ? { tone: 'warning', label: 'Cleaning' } : { tone: 'ok', label: 'Ready' }}
+          trendIcon="none"
+        />
+        <KpiCard
+          title="Biopsies Pending"
+          value={rows.filter((r) => r.histopathologyStatus === 'PENDING').length}
+          icon={CheckCircle2}
+          tone="aqua"
+          loading={isLoading}
+          subtitle="Awaiting histopathology"
+          trendIcon="none"
+        />
       </div>
 
       {/* Search */}
@@ -162,11 +202,11 @@ export function EndoscopyPage() {
       {/* Table */}
       <Card className="overflow-x-auto">
         {isLoading ? (
-          <p className="p-6 text-sm text-slate-500">Loading endoscopy procedures...</p>
+          <TableSkeleton rows={5} cols={5} />
         ) : (
           <table className="w-full text-sm text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-800/50">
+              <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500 bg-[#F6F3EC]/70 dark:bg-[#141824]/70">
                 <th className="px-3.5 py-2.5">Patient / Date</th>
                 <th className="px-3.5 py-2.5">Procedure / Endoscopist</th>
                 <th className="px-3.5 py-2.5">Findings &amp; Recovery</th>
@@ -177,13 +217,13 @@ export function EndoscopyPage() {
             </thead>
             <tbody>
               {filtered.map((r: any) => (
-                <tr key={r.id} className="border-b border-slate-100 dark:border-slate-800/60 align-top">
+                <tr key={r.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60 align-top">
                   <td className="px-3.5 py-3">
                     <div className="font-medium">{r.patientName}</div>
                     <div className="text-[11px] text-slate-500 mt-0.5 whitespace-nowrap">{fmtDateTime(r.performedAt)}</div>
                   </td>
                   <td className="px-3.5 py-3 text-xs whitespace-nowrap">
-                    <div className="font-semibold text-sm text-slate-900 dark:text-slate-100">{r.procedure}</div>
+                    <div className="font-semibold text-sm text-[#232A3F] dark:text-[#EEF0F6]">{r.procedure}</div>
                     <div className="font-mono text-emerald-700 dark:text-emerald-400">{r.scopeCode}</div>
                     <div className="text-slate-500 mt-0.5">{r.endoscopistName}</div>
                   </td>

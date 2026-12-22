@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, Plus, Search } from 'lucide-react';
+import { Activity, AlertTriangle, CheckCircle2, Plus, Search } from 'lucide-react';
 import {
   CartesianGrid,
   Line,
@@ -13,7 +13,8 @@ import {
 } from 'recharts';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard, buildSeriesFromDates } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 import { fmtDateOnly, fmtDateTime, fmtEnum, sortByNameAsc } from '../../lib/utils';
@@ -117,8 +118,8 @@ export function DialysisPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Dialysis / Renal Care</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Dialysis / Renal Care</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Infectious zone segregation, UF &amp; dry weight tracking, vascular access, intra-dialytic vitals, and Kt/V adequacy trend.
           </p>
         </div>
@@ -128,11 +129,49 @@ export function DialysisPage() {
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="p-4"><p className="text-xs font-medium text-slate-500">Total Sessions</p><p className="text-2xl font-bold mt-1">{sessions.length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-emerald-600">Negative Zone</p><p className="text-2xl font-bold text-emerald-600 mt-1">{sessions.filter((s) => s.zone === 'NEGATIVE').length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-rose-600">Positive (Isolation)</p><p className="text-2xl font-bold text-rose-600 mt-1">{sessions.filter((s) => s.zone === 'POSITIVE').length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-blue-600">Average Kt/V</p><p className="text-2xl font-bold text-blue-600 mt-1">{avgKtv}</p><p className="text-[11px] text-slate-500">Target ≥ 1.20</p></Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          title="Total Sessions"
+          value={sessions.length}
+          icon={Activity}
+          tone="sky"
+          loading={isLoading}
+          subtitle="Hemodialysis runs logged"
+          sparkData={buildSeriesFromDates(sessions, (s: any) => s.sessionDate)}
+          trendIcon="activity"
+          onClick={() => setZoneFilter('ALL')}
+        />
+        <KpiCard
+          title="Negative Zone"
+          value={sessions.filter((s) => s.zone === 'NEGATIVE').length}
+          icon={CheckCircle2}
+          tone="lime"
+          loading={isLoading}
+          subtitle="Standard bay allocation"
+          trendIcon="none"
+          onClick={() => setZoneFilter('NEGATIVE')}
+        />
+        <KpiCard
+          title="Positive (Isolation)"
+          value={sessions.filter((s) => s.zone === 'POSITIVE').length}
+          icon={AlertTriangle}
+          tone="butter"
+          loading={isLoading}
+          subtitle="Segregated bay protocol"
+          badge={sessions.some((s) => s.zone === 'POSITIVE') ? { tone: 'warning', label: 'Isolated' } : undefined}
+          trendIcon="none"
+          onClick={() => setZoneFilter('POSITIVE')}
+        />
+        <KpiCard
+          title="Average Kt/V"
+          value={avgKtv}
+          icon={Activity}
+          tone="aqua"
+          loading={isLoading}
+          subtitle="Target ≥ 1.20 adequacy"
+          badge={Number(avgKtv) >= 1.2 ? { tone: 'ok', label: 'On Target' } : { tone: 'warning', label: 'Below' }}
+          trendIcon="none"
+        />
       </div>
 
       {/* Kt/V Trend */}
@@ -172,11 +211,11 @@ export function DialysisPage() {
 
       <Card className="overflow-x-auto">
         {isLoading ? (
-          <p className="p-6 text-sm text-slate-500">Loading dialysis sessions...</p>
+          <TableSkeleton rows={5} cols={5} />
         ) : (
           <table className="w-full text-xs text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase text-slate-500 bg-slate-50 dark:bg-slate-800/50">
+              <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-[10px] uppercase text-slate-500 bg-[#F6F3EC]/70 dark:bg-[#141824]/70">
                 <th className="px-2 py-2">Patient</th>
                 <th className="px-2 py-2">Machine / Zone</th>
                 <th className="px-2 py-2">Dialyzer / Access</th>
@@ -191,9 +230,9 @@ export function DialysisPage() {
               {filtered.map((s: any) => {
                 const ktv = Number(s.ktvValue ?? 0);
                 return (
-                  <tr key={s.id} className="border-b border-slate-100 dark:border-slate-800/60 align-top">
+                  <tr key={s.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60 align-top">
                     <td className="px-2 py-2 leading-tight">
-                      <div className="font-medium text-slate-900 dark:text-slate-100">{s.patientName}</div>
+                      <div className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">{s.patientName}</div>
                     </td>
                     <td className="px-2 py-2 space-y-1 whitespace-nowrap">
                       <div className="font-mono font-semibold text-xs">{s.machineCode}</div>

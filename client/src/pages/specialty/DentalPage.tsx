@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FileImage, Plus, Search, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, FileImage, Plus, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 import { fmtDateOnly, fmtEnum, sortByNameAsc } from '../../lib/utils';
@@ -198,7 +199,7 @@ export function DentalPage() {
         {arch.map((t) => {
           const rec = toothMap.get(t);
           const cond = rec?.condition ?? 'Healthy';
-          const cls = rec ? (COND_TILE[cond] ?? COND_TILE.Healthy) : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-emerald-500';
+          const cls = rec ? (COND_TILE[cond] ?? COND_TILE.Healthy) : 'bg-[#FFFFFF] dark:bg-[#1D2334] border-[#232A3F]/12 dark:border-[#EEF0F6]/12 text-slate-700 dark:text-slate-300 hover:border-emerald-500';
           return (
             <button
               key={t}
@@ -222,8 +223,8 @@ export function DentalPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Dental / Odontogram</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Dental / Odontogram</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Interactive Universal (1–32) / FDI tooth chart, M/O/D/B/L surface selector, CDT procedure codes, provider tracking, and X-ray attachments.
           </p>
         </div>
@@ -241,11 +242,45 @@ export function DentalPage() {
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="p-4"><p className="text-xs font-medium text-slate-500">Charted Findings</p><p className="text-2xl font-bold mt-1">{scoped.length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-rose-600">Caries / Fractured</p><p className="text-2xl font-bold text-rose-600 mt-1">{scoped.filter((r) => ['Caries', 'Fractured'].includes(r.condition)).length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-amber-600">Planned Procedures</p><p className="text-2xl font-bold text-amber-600 mt-1">{scoped.filter((r) => r.status === 'PLANNED').length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-emerald-600">Completed</p><p className="text-2xl font-bold text-emerald-600 mt-1">{scoped.filter((r) => r.status === 'COMPLETED').length}</p></Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          title="Charted Findings"
+          value={scoped.length}
+          icon={FileImage}
+          tone="sky"
+          loading={isLoading}
+          subtitle={`${toothMap.size} distinct teeth mapped`}
+          trendIcon="none"
+        />
+        <KpiCard
+          title="Caries / Fractured"
+          value={scoped.filter((r) => ['Caries', 'Fractured'].includes(r.condition)).length}
+          icon={AlertTriangle}
+          tone="butter"
+          loading={isLoading}
+          subtitle="Requires restorative care"
+          badge={scoped.some((r) => ['Caries', 'Fractured'].includes(r.condition)) ? { tone: 'warning', label: 'Treat' } : { tone: 'ok', label: 'Healthy' }}
+          trendIcon="none"
+        />
+        <KpiCard
+          title="Planned Procedures"
+          value={scoped.filter((r) => r.status === 'PLANNED').length}
+          icon={Clock}
+          tone="aqua"
+          loading={isLoading}
+          subtitle="Scheduled CDT treatments"
+          trendIcon="none"
+        />
+        <KpiCard
+          title="Completed"
+          value={scoped.filter((r) => r.status === 'COMPLETED').length}
+          icon={CheckCircle2}
+          tone="lime"
+          loading={isLoading}
+          subtitle="Finished procedures"
+          progress={scoped.length > 0 ? Math.round((scoped.filter((r) => r.status === 'COMPLETED').length / scoped.length) * 100) : 0}
+          trendIcon="none"
+        />
       </div>
 
       {/* Interactive Visual Odontogram */}
@@ -279,11 +314,11 @@ export function DentalPage() {
       {/* Table */}
       <Card className="overflow-x-auto">
         {isLoading ? (
-          <p className="p-6 text-sm text-slate-500">Loading dental chart records...</p>
+          <TableSkeleton rows={5} cols={5} />
         ) : (
           <table className="w-full text-sm text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-800/50">
+              <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500 bg-[#F6F3EC]/70 dark:bg-[#141824]/70">
                 <th className="px-3.5 py-2.5">Patient</th>
                 <th className="px-3.5 py-2.5">Tooth #</th>
                 <th className="px-3.5 py-2.5">Condition / Surfaces</th>
@@ -295,7 +330,7 @@ export function DentalPage() {
             </thead>
             <tbody>
               {filtered.map((r: any) => (
-                <tr key={r.id} className="border-b border-slate-100 dark:border-slate-800/60 align-top">
+                <tr key={r.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60 align-top">
                   <td className="px-3.5 py-2.5">
                     <div className="font-medium">{r.patientName}</div>
                   </td>
@@ -309,7 +344,7 @@ export function DentalPage() {
                     <Badge tone={COND_TONE[r.condition] ?? 'neutral'}>{r.condition}</Badge>
                     <div className="flex gap-1 flex-wrap">
                       {(Array.isArray(r.surfaces) && r.surfaces.length > 0 ? r.surfaces : ['—']).map((s: string) => (
-                        <span key={s} className="px-1.5 py-0.5 text-[10px] font-mono rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">{s}</span>
+                        <span key={s} className="px-1.5 py-0.5 text-[10px] font-mono rounded bg-[#F6F3EC] dark:bg-[#141824] text-slate-600 dark:text-slate-300">{s}</span>
                       ))}
                     </div>
                   </td>
@@ -393,7 +428,7 @@ export function DentalPage() {
                   return (
                     <label
                       key={s.code}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs cursor-pointer ${checked ? 'bg-emerald-50 border-emerald-500 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' : 'border-slate-200 dark:border-slate-700'}`}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs cursor-pointer ${checked ? 'bg-emerald-50 border-emerald-500 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' : 'border-[#232A3F]/12 dark:border-[#EEF0F6]/12'}`}
                     >
                       <input type="checkbox" checked={checked} onChange={() => toggleSurface(s.code)} className="sr-only" />
                       <span className="font-mono font-bold">{s.code}</span>

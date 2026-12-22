@@ -183,7 +183,7 @@ export function MasterTable<T extends { id: string }>({
   onRowClick,
   renderDrawer,
   drawerTitle,
-  pageSizeOptions = [25, 50, 100],
+  pageSizeOptions = [15, 25, 50, 100],
   defaultPageSize = 25,
   headerActions,
   exportFilename,

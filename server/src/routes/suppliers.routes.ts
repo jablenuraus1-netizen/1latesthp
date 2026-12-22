@@ -93,7 +93,7 @@ router.delete('/:id', async (req: AuthRequest, res) => {
   const id = String(req.params.id);
   const poCount = await prisma.purchaseOrder.count({ where: { supplierId: id } });
   if (poCount > 0) {
-    return fail(res, `Cannot delete supplier with ${poCount} linked purchase order(s).`, 409);
+    return fail(res, `Cannot delete supplier with ${poCount} linked purchase ${poCount === 1 ? 'order' : 'orders'}.`, 409);
   }
   await prisma.supplier.delete({ where: { id } });
   await writeAudit(req, 'DELETE', 'Supplier', id);

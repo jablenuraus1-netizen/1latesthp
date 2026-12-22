@@ -1,25 +1,33 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, CheckCircle2, CreditCard, Eye, FileCheck, FileDown, Pencil, Plus, Receipt, Search, Trash2, Wallet } from 'lucide-react';
+import {
+  Ban,
+  CheckCircle2,
+  CreditCard,
+  FileCheck,
+  FileDown,
+  Pencil,
+  Plus,
+  Receipt,
+  Trash2,
+  Wallet,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Input, Select } from '../../components/ui/Primitives';
+import { KpiCard, buildSeriesFromDates } from '../../components/ui/KpiCard';
+import { MasterColumn, MasterRowAction, MasterTable } from '../../components/ui/MasterTable';
 import { QuickModal, downloadAuthFile } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
-import { fmtCurrency, fmtDateOnly, fmtDoctorName, fmtEnum, getDoctorVisitFee, sortByNameAsc } from '../../lib/utils';
-import { useLanguage } from '../../i18n/LanguageContext';
+import { fmtCurrency, fmtDateOnly, fmtDoctorName, fmtEnum, fmtPlural, getDoctorVisitFee, sortByNameAsc } from '../../lib/utils';
 
 type LineItem = { description: string; category: string; quantity: number; unitPrice: number };
 
-const PAGE_SIZE = 10;
+const statusTone = (s: string) =>
+  s === 'PAID' ? 'emerald' : s === 'PARTIAL' ? 'amber' : s === 'VOID' ? 'neutral' : 'rose';
 
 export function BillingPage() {
   const qc = useQueryClient();
-  const { t, tn, isBn } = useLanguage();
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [sortBy, setSortBy] = useState<'date_desc' | 'date_asc' | 'total_desc' | 'balance_desc'>('date_desc');
-  const [page, setPage] = useState(1);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<any | null>(null);
@@ -36,28 +44,33 @@ export function BillingPage() {
   const [consultVisitType, setConsultVisitType] = useState<'OPD' | 'FOLLOW_UP'>('OPD');
   const [lines, setLines] = useState<LineItem[]>([{ description: '', category: 'CONSULTATION', quantity: 1, unitPrice: 1000 }]);
 
-  const [viewInv, setViewInv] = useState<any | null>(null);
   const [voidInv, setVoidInv] = useState<any | null>(null);
   const [voidReason, setVoidReason] = useState('');
   const [payInv, setPayInv] = useState<any | null>(null);
   const [payForm, setPayForm] = useState({ amount: '', method: 'CARD', reference: '', notes: '' });
 
-  const { data: invoices = [], isLoading } = useQuery<any[]>({ queryKey: ['invoices'], queryFn: () => apiFetch('/billing/invoices') });
+  const { data: invoices = [], isLoading, error, refetch } = useQuery<any[]>({
+    queryKey: ['invoices'],
+    queryFn: () => apiFetch('/billing/invoices'),
+  });
   const { data: patients = [] } = useQuery<any[]>({
     queryKey: ['patients-min'],
     queryFn: async () => {
-      const r = await apiFetch<any>('/patients?limit=150');
+      const r = await apiFetch<any>('/patients?limit=500');
       return Array.isArray(r) ? r : r?.items ?? [];
     },
   });
   const { data: employees = [] } = useQuery<any[]>({
     queryKey: ['employees-min'],
     queryFn: async () => {
-      const r = await apiFetch<any>('/employees?limit=100');
+      const r = await apiFetch<any>('/employees?limit=500');
       return Array.isArray(r) ? r : r?.items ?? [];
     },
   });
-  const { data: providers = [] } = useQuery<any[]>({ queryKey: ['insurance-providers'], queryFn: () => apiFetch('/insurance/providers') });
+  const { data: providers = [] } = useQuery<any[]>({
+    queryKey: ['insurance-providers'],
+    queryFn: () => apiFetch('/insurance/providers'),
+  });
 
   const sortedPatients = useMemo(
     () => sortByNameAsc(patients, (p: any) => `${p.firstName ?? ''} ${p.lastName ?? ''}`),
@@ -100,7 +113,12 @@ export function BillingPage() {
   };
 
   const subtotal = lines.reduce((s, it) => s + Number(it.quantity || 0) * Number(it.unitPrice || 0), 0);
-  const discountAmount = Math.min(subtotal, discountType === 'PERCENT' ? subtotal * (Math.max(0, Math.min(100, discountValue)) / 100) : Math.max(0, discountValue));
+  const discountAmount = Math.min(
+    subtotal,
+    discountType === 'PERCENT'
+      ? subtotal * (Math.max(0, Math.min(100, discountValue)) / 100)
+      : Math.max(0, discountValue),
+  );
   const taxableBase = Math.max(0, subtotal - discountAmount);
   const tax = taxExempt ? 0 : Math.round(taxableBase * (Math.max(0, taxRate) / 100) * 100) / 100;
   const total = Math.max(0, Math.round((taxableBase + tax) * 100) / 100);
@@ -136,7 +154,7 @@ export function BillingPage() {
     setLines(
       (inv.items ?? []).length > 0
         ? inv.items.map((it: any) => ({ description: it.description, category: it.category, quantity: it.quantity, unitPrice: it.unitPrice }))
-        : [{ description: '', category: 'CONSULTATION', quantity: 1, unitPrice: 100 }],
+        : [{ description: '', category: 'CONSULTATION', quantity: 1, unitPrice: 1000 }],
     );
     setModalOpen(true);
   };
@@ -162,17 +180,21 @@ export function BillingPage() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['invoices'] });
       qc.invalidateQueries({ queryKey: ['enterprise', 'rcm'] });
-      toast.success(t(editing ? 'Invoice updated' : 'Invoice created'));
+      toast.success(editing ? 'Invoice updated' : 'Invoice created');
       setModalOpen(false);
     },
     onError: (e: Error) => toast.error(e.message),
   });
 
   const voidMut = useMutation({
-    mutationFn: () => apiFetch(`/billing/invoices/${voidInv.id}/void`, { method: 'PATCH', body: JSON.stringify({ reason: voidReason }) }),
+    mutationFn: () =>
+      apiFetch(`/billing/invoices/${voidInv.id}/void`, {
+        method: 'PATCH',
+        body: JSON.stringify({ reason: voidReason }),
+      }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['invoices'] });
-      toast.success(t('Invoice voided'));
+      toast.success('Invoice voided');
       setVoidInv(null);
       setVoidReason('');
     },
@@ -194,7 +216,7 @@ export function BillingPage() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['invoices'] });
       qc.invalidateQueries({ queryKey: ['payments'] });
-      toast.success(t('Payment recorded'));
+      toast.success('Payment recorded');
       setPayInv(null);
     },
     onError: (e: Error) => toast.error(e.message),
@@ -207,40 +229,196 @@ export function BillingPage() {
     const refunded = active.reduce((s, i) => s + Number(i.refundedAmount ?? 0), 0);
     const netCollected = active.reduce((s, i) => s + Number(i.paidAmount ?? 0), 0);
     const outstanding = active.reduce((s, i) => s + Math.max(0, Number(i.totalAmount ?? 0) - Number(i.paidAmount ?? 0)), 0);
+    const openCount = active.filter((i) => Math.max(0, Number(i.totalAmount ?? 0) - Number(i.paidAmount ?? 0)) > 0).length;
     const paidCount = active.filter((i) => i.status === 'PAID').length;
-    return { totalBilled, grossCollected, refunded, netCollected, outstanding, paidCount, totalCount: active.length };
+    const voidCount = invoices.length - active.length;
+    const collectionPct = totalBilled > 0 ? Math.round((netCollected / totalBilled) * 100) : 0;
+    const paidPct = active.length > 0 ? Math.round((paidCount / active.length) * 100) : 0;
+    const billedSpark = buildSeriesFromDates(active, (i) => i.issueDate ?? i.createdAt, 7, (i) => Number(i.totalAmount ?? 0));
+    const collectedSpark = buildSeriesFromDates(active, (i) => i.issueDate ?? i.createdAt, 7, (i) => Number(i.paidAmount ?? 0));
+    return {
+      totalBilled,
+      grossCollected,
+      refunded,
+      netCollected,
+      outstanding,
+      openCount,
+      paidCount,
+      voidCount,
+      totalCount: active.length,
+      collectionPct,
+      paidPct,
+      billedSpark,
+      collectedSpark,
+    };
   }, [invoices]);
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const list = invoices.filter((inv) => {
-      if (statusFilter && inv.status !== statusFilter) return false;
-      if (!q) return true;
-      return `${inv.invoiceCode} ${inv.patient?.firstName ?? ''} ${inv.patient?.lastName ?? ''} ${inv.patient?.patientCode ?? ''} ${inv.payerName ?? ''}`.toLowerCase().includes(q);
-    });
-    return [...list].sort((a, b) => {
-      if (sortBy === 'date_asc') return new Date(a.issueDate ?? a.createdAt).getTime() - new Date(b.issueDate ?? b.createdAt).getTime();
-      if (sortBy === 'total_desc') return Number(b.totalAmount) - Number(a.totalAmount);
-      if (sortBy === 'balance_desc') return Number(b.balanceDue ?? 0) - Number(a.balanceDue ?? 0);
-      return new Date(b.issueDate ?? b.createdAt).getTime() - new Date(a.issueDate ?? a.createdAt).getTime();
-    });
-  }, [invoices, search, statusFilter, sortBy]);
+  const columns: MasterColumn<any>[] = useMemo(() => [
+    {
+      id: 'invoiceCode',
+      label: 'Invoice #',
+      accessor: (r) => r.invoiceCode,
+      sortable: true,
+      minWidth: 130,
+      mobileSecondary: true,
+      render: (r) => (
+        <span className="font-mono text-xs font-semibold text-[#232A3F] dark:text-[#EEF0F6]">
+          {r.invoiceCode}
+        </span>
+      ),
+    },
+    {
+      id: 'patient',
+      label: 'Patient / Payer',
+      accessor: (r) => `${r.patient?.firstName ?? ''} ${r.patient?.lastName ?? ''}`.trim(),
+      sortable: true,
+      minWidth: 190,
+      mobilePrimary: true,
+      render: (r) => (
+        <div className="leading-tight">
+          <div className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">
+            {r.patient ? `${r.patient.firstName} ${r.patient.lastName}` : '—'}
+          </div>
+          <div className="text-xs text-slate-500">{r.payerName ?? 'Self-Pay'}</div>
+        </div>
+      ),
+    },
+    {
+      id: 'payerName',
+      label: 'Payer',
+      accessor: (r) => r.payerName ?? 'Self-Pay',
+      defaultHidden: true,
+      filterType: 'select',
+      filterOptions: [
+        { value: 'Self-Pay', label: 'Self-Pay' },
+        ...sortedProviders.map((p: any) => ({ value: p.name, label: p.name })),
+      ],
+    },
+    {
+      id: 'issueDate',
+      label: 'Issue Date',
+      accessor: (r) => (r.issueDate ?? r.createdAt ?? '').slice(0, 10),
+      sortable: true,
+      filterType: 'dateRange',
+      minWidth: 120,
+      render: (r) => <span className="text-xs whitespace-nowrap">{fmtDateOnly(r.issueDate ?? r.createdAt)}</span>,
+    },
+    {
+      id: 'dueDate',
+      label: 'Due Date',
+      accessor: (r) => (r.dueDate ?? '').slice(0, 10),
+      sortable: true,
+      minWidth: 120,
+      render: (r) => <span className="text-xs whitespace-nowrap">{fmtDateOnly(r.dueDate)}</span>,
+    },
+    {
+      id: 'totalAmount',
+      label: 'Total',
+      align: 'right',
+      accessor: (r) => Number(r.totalAmount ?? 0),
+      sortable: true,
+      filterType: 'numberRange',
+      minWidth: 120,
+      render: (r) => <span className="font-mono font-medium tabular-nums">{fmtCurrency(Number(r.totalAmount ?? 0))}</span>,
+      exportValue: (r) => Number(r.totalAmount ?? 0).toFixed(2),
+    },
+    {
+      id: 'paidAmount',
+      label: 'Net Paid',
+      align: 'right',
+      accessor: (r) => Number(r.paidAmount ?? 0),
+      sortable: true,
+      minWidth: 125,
+      render: (r) => {
+        const refunded = Number(r.refundedAmount ?? 0);
+        return (
+          <div className="font-mono tabular-nums text-right">
+            <div className="text-emerald-700 dark:text-emerald-400 font-medium">{fmtCurrency(Number(r.paidAmount ?? 0))}</div>
+            {refunded > 0 && <div className="text-[11px] text-rose-600">-{fmtCurrency(refunded)} ref.</div>}
+          </div>
+        );
+      },
+      exportValue: (r) => Number(r.paidAmount ?? 0).toFixed(2),
+    },
+    {
+      id: 'balanceDue',
+      label: 'Balance Due',
+      align: 'right',
+      accessor: (r) => (r.status === 'VOID' ? 0 : Math.max(0, Number(r.totalAmount ?? 0) - Number(r.paidAmount ?? 0))),
+      sortable: true,
+      minWidth: 125,
+      render: (r) => {
+        const bal = r.status === 'VOID' ? 0 : Math.max(0, Number(r.totalAmount ?? 0) - Number(r.paidAmount ?? 0));
+        return (
+          <span className={`font-mono font-semibold tabular-nums ${bal > 0 ? 'text-rose-600' : 'text-slate-500'}`}>
+            {fmtCurrency(bal)}
+          </span>
+        );
+      },
+    },
+    {
+      id: 'status',
+      label: 'Status',
+      accessor: (r) => r.status,
+      sortable: true,
+      filterType: 'select',
+      filterOptions: [
+        { value: 'UNPAID', label: 'Unpaid' },
+        { value: 'PARTIAL', label: 'Partial' },
+        { value: 'PAID', label: 'Paid' },
+        { value: 'OVERDUE', label: 'Overdue' },
+        { value: 'VOID', label: 'Void' },
+      ],
+      render: (r) => <Badge tone={statusTone(r.status)}>{fmtEnum(r.status)}</Badge>,
+    },
+  ], [sortedProviders]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
-
-  const tone = (s: string) =>
-    s === 'PAID' ? 'emerald' : s === 'PARTIAL' ? 'amber' : s === 'VOID' ? 'neutral' : 'rose';
+  const rowActions: MasterRowAction<any>[] = [
+    {
+      id: 'pay',
+      label: 'Record Payment',
+      icon: <CreditCard className="h-3.5 w-3.5" />,
+      variant: 'primary',
+      hidden: (inv) => inv.status === 'VOID' || Math.max(0, Number(inv.totalAmount) - Number(inv.paidAmount)) <= 0,
+      onClick: (inv) => {
+        const bal = Math.max(0, Number(inv.totalAmount) - Number(inv.paidAmount));
+        setPayInv(inv);
+        setPayForm({ amount: bal.toFixed(2), method: 'CARD', reference: '', notes: '' });
+      },
+    },
+    {
+      id: 'edit',
+      label: 'Edit Invoice',
+      icon: <Pencil className="h-3.5 w-3.5" />,
+      hidden: (inv) => inv.status === 'VOID',
+      onClick: openEdit,
+    },
+    {
+      id: 'pdf',
+      label: 'Download PDF',
+      icon: <FileDown className="h-3.5 w-3.5" />,
+      onClick: (inv) => downloadAuthFile(`/api/billing/invoices/${inv.id}/pdf`, `invoice-${inv.invoiceCode}.pdf`),
+    },
+    {
+      id: 'void',
+      label: 'Void Invoice',
+      icon: <Ban className="h-3.5 w-3.5" />,
+      variant: 'danger',
+      hidden: (inv) => inv.status === 'VOID',
+      onClick: (inv) => { setVoidInv(inv); setVoidReason(''); },
+    },
+  ];
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Billing &amp; Invoices</h1>
-          <p className="text-sm text-slate-500">Create itemized invoices with configurable tax, discounts, payer linkage, and PDF exports.</p>
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Billing &amp; Invoices</h1>
+          <p className="text-sm text-slate-500">
+            Create itemized invoices with configurable tax, discounts, payer linkage, and PDF exports.
+          </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => downloadAuthFile('/api/billing/export/csv', 'invoices-export.csv')}>
             <FileDown className="h-4 w-4" /> Export CSV
           </Button>
@@ -250,123 +428,185 @@ export function BillingPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Card className="p-4 flex items-center gap-3"><Receipt className="h-5 w-5 text-blue-600 shrink-0" /><div><p className="text-xs text-slate-500">Total Billed</p><p className="text-xl font-bold tabular-nums">{fmtCurrency(kpis.totalBilled)}</p></div></Card>
-        <Card className="p-4 flex items-center gap-3">
-          <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
-          <div className="min-w-0">
-            <p className="text-xs text-slate-500">Net Collected (after refunds)</p>
-            <p className="text-xl font-bold text-emerald-600 tabular-nums">{fmtCurrency(kpis.netCollected)}</p>
-            {kpis.refunded > 0 && (
-              <p className="text-[11px] text-slate-500 tabular-nums">Gross {fmtCurrency(kpis.grossCollected)} · -{fmtCurrency(kpis.refunded)} ref.</p>
-            )}
-          </div>
-        </Card>
-        <Card className="p-4 flex items-center gap-3"><Wallet className="h-5 w-5 text-rose-600 shrink-0" /><div><p className="text-xs text-slate-500">Outstanding</p><p className="text-xl font-bold text-rose-600 tabular-nums">{fmtCurrency(kpis.outstanding)}</p></div></Card>
-        <Card className="p-4 flex items-center gap-3"><FileCheck className="h-5 w-5 text-indigo-600 shrink-0" /><div><p className="text-xs text-slate-500">{t('Paid Invoices')}</p><p className="text-xl font-bold tabular-nums">{tn(kpis.paidCount)} / {tn(kpis.totalCount)}</p></div></Card>
+      {/* Pastel KPI Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          tone="sky"
+          title="Total Billed"
+          value={fmtCurrency(kpis.totalBilled)}
+          icon={Receipt}
+          sparkData={kpis.billedSpark}
+          meta={kpis.voidCount > 0 ? `${kpis.voidCount} voided excluded` : 'All active invoices'}
+          subtitle={fmtPlural(kpis.totalCount, 'active invoice')}
+          loading={isLoading}
+        />
+
+        <KpiCard
+          tone="aqua"
+          title="Net Collected"
+          value={fmtCurrency(kpis.netCollected)}
+          icon={CheckCircle2}
+          sparkData={kpis.collectedSpark}
+          meta={
+            kpis.refunded > 0
+              ? `Gross ${fmtCurrency(kpis.grossCollected)} · -${fmtCurrency(kpis.refunded)} ref.`
+              : 'After refunds'
+          }
+          progress={kpis.collectionPct}
+          progressLabel={`${kpis.collectionPct}% collected`}
+          subtitle="Realized collections"
+          loading={isLoading}
+        />
+
+        <KpiCard
+          tone="butter"
+          title="Outstanding"
+          value={fmtCurrency(kpis.outstanding)}
+          icon={Wallet}
+          subtitle={`${fmtPlural(kpis.openCount, 'open invoice')}`}
+          badge={
+            kpis.outstanding > 0
+              ? { tone: 'warning', label: 'Receivable' }
+              : { tone: 'ok', label: 'All Settled' }
+          }
+          trendIcon="none"
+          loading={isLoading}
+        />
+
+        <KpiCard
+          tone="lime"
+          title="Paid Invoices"
+          value={`${kpis.paidCount} / ${kpis.totalCount}`}
+          icon={FileCheck}
+          progress={kpis.paidPct}
+          progressLabel={`${kpis.paidPct}% settled in full`}
+          subtitle={kpis.openCount > 0 ? `${kpis.openCount} awaiting balance` : 'No pending balances'}
+          loading={isLoading}
+        />
       </div>
 
-      <Card className="p-4 space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[200px] max-w-sm">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
-            <Input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search invoice, patient, payer..." className="pl-8" />
-          </div>
-          <Select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }} className="w-36">
-            <option value="">All Statuses</option>
-            <option value="UNPAID">Unpaid</option>
-            <option value="PARTIAL">Partial</option>
-            <option value="PAID">Paid</option>
-            <option value="OVERDUE">Overdue</option>
-            <option value="VOID">Void</option>
-          </Select>
-          <Select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="w-44">
-            <option value="date_desc">Sort: Newest First</option>
-            <option value="date_asc">Sort: Oldest First</option>
-            <option value="total_desc">Sort: Highest Total</option>
-            <option value="balance_desc">Sort: Highest Balance</option>
-          </Select>
-        </div>
+      <MasterTable
+        tableId="billing-invoices"
+        data={invoices}
+        columns={columns}
+        loading={isLoading}
+        error={error ? (error as Error).message : null}
+        onRetry={() => refetch()}
+        searchPlaceholder="Search invoice #, patient, payer..."
+        searchFields={(inv) =>
+          `${inv.invoiceCode} ${inv.patient?.firstName ?? ''} ${inv.patient?.lastName ?? ''} ${inv.patient?.patientCode ?? ''} ${inv.payerName ?? ''}`
+        }
+        rowActions={rowActions}
+        pageSizeOptions={[15, 25, 50, 100]}
+        defaultPageSize={15}
+        initialSort={[{ id: 'issueDate', dir: 'desc' }]}
+        itemLabel={['invoice', 'invoices']}
+        exportFilename="evercare-invoices"
+        emptyTitle="No invoices found"
+        emptyDescription="No invoices match your active filters. Create an invoice to get started."
+        drawerTitle={(inv) => `Invoice ${inv.invoiceCode}`}
+        renderDrawer={(inv, close) => {
+          const bal = inv.status === 'VOID' ? 0 : Math.max(0, Number(inv.totalAmount ?? 0) - Number(inv.paidAmount ?? 0));
+          const refunded = Number(inv.refundedAmount ?? 0);
+          return (
+            <div className="space-y-4 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">
+                    {inv.patient ? `${inv.patient.firstName} ${inv.patient.lastName}` : '—'}
+                  </p>
+                  <p className="text-xs text-slate-500">{inv.payerName ?? 'Self-Pay'}</p>
+                </div>
+                <Badge tone={statusTone(inv.status)}>{fmtEnum(inv.status)}</Badge>
+              </div>
 
-        <div className="overflow-x-auto">
-          {isLoading ? (
-            <p className="text-sm text-slate-500 py-6 text-center">Loading invoices...</p>
-          ) : (
-            <table className="w-full text-sm text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-900">
-                  <th className="px-2.5 py-2.5 whitespace-nowrap">Invoice #</th>
-                  <th className="px-2.5 py-2.5">Patient / Payer</th>
-                  <th className="px-2.5 py-2.5 whitespace-nowrap">Issue Date</th>
-                  <th className="px-2.5 py-2.5 whitespace-nowrap">Due Date</th>
-                  <th className="px-2.5 py-2.5 text-right whitespace-nowrap">Total</th>
-                  <th className="px-2.5 py-2.5 text-right whitespace-nowrap">Net Paid</th>
-                  <th className="px-2.5 py-2.5 text-right whitespace-nowrap">Balance Due</th>
-                  <th className="px-2.5 py-2.5 whitespace-nowrap">Status</th>
-                  <th className="px-2.5 py-2.5 text-right whitespace-nowrap">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {paged.map((inv) => {
-                  const bal = inv.status === 'VOID' ? 0 : Math.max(0, Number(inv.totalAmount) - Number(inv.paidAmount));
-                  const refunded = Number(inv.refundedAmount ?? 0);
-                  return (
-                    <tr key={inv.id} className="border-b border-slate-100 dark:border-slate-800/70 hover:bg-slate-50/70 dark:hover:bg-slate-900/50">
-                      <td className="px-2.5 py-2.5 font-mono text-xs font-semibold whitespace-nowrap text-slate-700 dark:text-slate-200">
-                        {inv.invoiceCode}
-                      </td>
-                      <td className="px-2.5 py-2.5">
-                        <div className="font-medium whitespace-nowrap">{inv.patient ? `${inv.patient.firstName} ${inv.patient.lastName}` : '—'}</div>
-                        <div className="text-xs text-slate-500">{inv.payerName ?? 'Self-Pay'}</div>
-                      </td>
-                      <td className="px-2.5 py-2.5 text-xs whitespace-nowrap">{fmtDateOnly(inv.issueDate ?? inv.createdAt)}</td>
-                      <td className="px-2.5 py-2.5 text-xs whitespace-nowrap">{fmtDateOnly(inv.dueDate)}</td>
-                      <td className="px-2.5 py-2.5 text-right font-medium tabular-nums whitespace-nowrap">{fmtCurrency(Number(inv.totalAmount))}</td>
-                      <td className="px-2.5 py-2.5 text-right tabular-nums whitespace-nowrap">
-                        <div className="text-emerald-700 dark:text-emerald-400 font-medium">{fmtCurrency(Number(inv.paidAmount))}</div>
-                        {refunded > 0 && (
-                          <div className="text-[11px] text-rose-600">-{fmtCurrency(refunded)} ref.</div>
-                        )}
-                      </td>
-                      <td className={`px-2.5 py-2.5 text-right font-semibold tabular-nums whitespace-nowrap ${bal > 0 ? 'text-rose-600' : 'text-slate-500'}`}>{fmtCurrency(bal)}</td>
-                      <td className="px-2.5 py-2.5 whitespace-nowrap"><Badge tone={tone(inv.status)}>{fmtEnum(inv.status)}</Badge></td>
-                      <td className="px-2.5 py-2.5 whitespace-nowrap text-right">
-                        <div className="inline-flex items-center gap-1">
-                          <Button variant="ghost" className="py-1 px-1.5" onClick={() => setViewInv(inv)} title="View invoice"><Eye className="h-3.5 w-3.5" /></Button>
-                          {inv.status !== 'VOID' && (
-                            <>
-                              <Button variant="ghost" className="py-1 px-1.5" onClick={() => openEdit(inv)} title="Edit invoice"><Pencil className="h-3.5 w-3.5" /></Button>
-                              {bal > 0 && (
-                                <Button className="py-1 px-2 text-xs" onClick={() => { setPayInv(inv); setPayForm({ amount: bal.toFixed(2), method: 'CARD', reference: '', notes: '' }); }} title="Record payment">
-                                  <CreditCard className="h-3.5 w-3.5" /> Pay
-                                </Button>
-                              )}
-                              <Button variant="ghost" className="py-1 px-1.5 text-rose-600" onClick={() => { setVoidInv(inv); setVoidReason(''); }} title="Void invoice"><Ban className="h-3.5 w-3.5" /></Button>
-                            </>
-                          )}
-                          <Button variant="secondary" className="py-1 px-2 text-xs" onClick={() => downloadAuthFile(`/api/billing/invoices/${inv.id}/pdf`, `invoice-${inv.invoiceCode}.pdf`)}>
-                            PDF
-                          </Button>
-                        </div>
-                      </td>
+              <div className="grid grid-cols-2 gap-2.5 text-xs">
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3">
+                  <p className="text-slate-500">Issue Date</p>
+                  <p className="font-semibold mt-0.5">{fmtDateOnly(inv.issueDate ?? inv.createdAt)}</p>
+                </div>
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3">
+                  <p className="text-slate-500">Due Date</p>
+                  <p className="font-semibold mt-0.5">{fmtDateOnly(inv.dueDate)}</p>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 overflow-hidden">
+                <table className="w-full text-xs border-collapse">
+                  <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500">
+                    <tr>
+                      <th className="px-3 py-2 text-left">Description</th>
+                      <th className="px-3 py-2 text-right">Qty</th>
+                      <th className="px-3 py-2 text-right">Price</th>
+                      <th className="px-3 py-2 text-right">Total</th>
                     </tr>
-                  );
-                })}
-                {paged.length === 0 && <tr><td colSpan={9} className="px-3 py-8 text-center text-sm text-slate-400">No invoices match your filters.</td></tr>}
-              </tbody>
-            </table>
-          )}
-        </div>
+                  </thead>
+                  <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
+                    {(inv.items ?? []).map((it: any) => (
+                      <tr key={it.id}>
+                        <td className="px-3 py-2">
+                          <div className="font-medium">{it.description}</div>
+                          <div className="text-[11px] text-slate-500">{fmtEnum(it.category)}</div>
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums">{it.quantity}</td>
+                        <td className="px-3 py-2 text-right font-mono tabular-nums">{fmtCurrency(Number(it.unitPrice))}</td>
+                        <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">{fmtCurrency(Number(it.totalPrice))}</td>
+                      </tr>
+                    ))}
+                    {(inv.items ?? []).length === 0 && (
+                      <tr><td colSpan={4} className="px-3 py-4 text-center text-slate-400">No line items.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
 
-        <div className="flex items-center justify-between pt-2 text-xs text-slate-500">
-          <span>{t(`Showing ${paged.length} of ${filtered.length} ${filtered.length === 1 ? 'invoice' : 'invoices'}`)}</span>
-          <div className="flex items-center gap-2">
-            <Button variant="secondary" className="py-1 px-2.5 text-xs" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)}>{t('Prev')}</Button>
-            <span>{t(`Page ${safePage} of ${totalPages}`)}</span>
-            <Button variant="secondary" className="py-1 px-2.5 text-xs" disabled={safePage >= totalPages} onClick={() => setPage(safePage + 1)}>{t('Next')}</Button>
-          </div>
-        </div>
-      </Card>
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3.5 text-xs space-y-1.5">
+                <div className="flex justify-between"><span>Subtotal</span><span className="font-mono tabular-nums">{fmtCurrency(Number(inv.subtotal ?? 0))}</span></div>
+                <div className="flex justify-between text-rose-600"><span>Discount</span><span className="font-mono tabular-nums">-{fmtCurrency(Number(inv.discount ?? 0))}</span></div>
+                <div className="flex justify-between"><span>Tax ({inv.taxExempt ? 'Exempt' : `${inv.taxRate ?? 0}%`})</span><span className="font-mono tabular-nums">{fmtCurrency(Number(inv.taxAmount ?? 0))}</span></div>
+                <div className="flex justify-between font-bold text-sm pt-1.5 border-t border-[#232A3F]/12 dark:border-[#EEF0F6]/12">
+                  <span>Total</span><span className="font-mono tabular-nums">{fmtCurrency(Number(inv.totalAmount ?? 0))}</span>
+                </div>
+                <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
+                  <span>Net Paid{refunded > 0 ? ` (-${fmtCurrency(refunded)} ref.)` : ''}</span>
+                  <span className="font-mono tabular-nums">{fmtCurrency(Number(inv.paidAmount ?? 0))}</span>
+                </div>
+                <div className="flex justify-between font-semibold">
+                  <span>Balance Due</span>
+                  <span className={`font-mono tabular-nums ${bal > 0 ? 'text-rose-600' : 'text-slate-500'}`}>{fmtCurrency(bal)}</span>
+                </div>
+              </div>
+
+              {inv.notes && (
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  <strong>Notes:</strong> {inv.notes}
+                </p>
+              )}
+
+              <div className="flex flex-wrap gap-2 pt-2">
+                <Button variant="secondary" onClick={() => downloadAuthFile(`/api/billing/invoices/${inv.id}/pdf`, `invoice-${inv.invoiceCode}.pdf`)}>
+                  <FileDown className="h-4 w-4" /> PDF
+                </Button>
+                {inv.status !== 'VOID' && (
+                  <>
+                    <Button variant="secondary" onClick={() => { close(); openEdit(inv); }}>
+                      <Pencil className="h-4 w-4" /> Edit
+                    </Button>
+                    {bal > 0 && (
+                      <Button onClick={() => { close(); setPayInv(inv); setPayForm({ amount: bal.toFixed(2), method: 'CARD', reference: '', notes: '' }); }}>
+                        <CreditCard className="h-4 w-4" /> Pay
+                      </Button>
+                    )}
+                    <Button variant="danger" onClick={() => { close(); setVoidInv(inv); setVoidReason(''); }}>
+                      <Ban className="h-4 w-4" /> Void
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        }}
+      />
 
       {modalOpen && (
         <QuickModal title={editing ? `Edit Invoice — ${editing.invoiceCode}` : 'Create Invoice'} size="xl" onClose={() => setModalOpen(false)}>
@@ -404,7 +644,7 @@ export function BillingPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-lg border border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/50 dark:bg-emerald-950/20 p-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-xl border border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/50 dark:bg-emerald-950/20 p-3">
               <div className="sm:col-span-2">
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
                   Consulting Doctor (Auto-fill Visit Fee)
@@ -440,7 +680,9 @@ export function BillingPage() {
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-semibold uppercase text-slate-500">Line Items</label>
-                <Button type="button" variant="secondary" className="py-1 px-2.5 text-xs" onClick={() => setLines([...lines, { description: '', category: 'PROCEDURE', quantity: 1, unitPrice: 500 }])}>+ Add Item</Button>
+                <Button type="button" variant="secondary" className="py-1 px-2.5 text-xs" onClick={() => setLines([...lines, { description: '', category: 'PROCEDURE', quantity: 1, unitPrice: 500 }])}>
+                  + Add Item
+                </Button>
               </div>
               <div className="grid grid-cols-12 gap-2 px-1 text-[11px] font-semibold uppercase text-slate-500">
                 <span className="col-span-5">Description</span>
@@ -464,8 +706,10 @@ export function BillingPage() {
                   </Select>
                   <Input type="number" min={1} value={it.quantity} onChange={(e) => { const n = [...lines]; n[idx] = { ...it, quantity: Number(e.target.value) }; setLines(n); }} className="col-span-1 py-1.5 text-xs" />
                   <Input type="number" min={0} step="0.01" value={it.unitPrice} onChange={(e) => { const n = [...lines]; n[idx] = { ...it, unitPrice: Number(e.target.value) }; setLines(n); }} className="col-span-2 py-1.5 text-xs" />
-                  <div className="col-span-1 text-right text-xs font-medium">{fmtCurrency(it.quantity * it.unitPrice)}</div>
-                  <button type="button" disabled={lines.length === 1} onClick={() => setLines(lines.filter((_, i) => i !== idx))} className="col-span-1 text-rose-500 disabled:opacity-30"><Trash2 className="h-3.5 w-3.5 mx-auto" /></button>
+                  <div className="col-span-1 text-right text-xs font-mono font-medium">{fmtCurrency(it.quantity * it.unitPrice)}</div>
+                  <button type="button" disabled={lines.length === 1} onClick={() => setLines(lines.filter((_, i) => i !== idx))} className="col-span-1 text-rose-500 disabled:opacity-30">
+                    <Trash2 className="h-3.5 w-3.5 mx-auto" />
+                  </button>
                 </div>
               ))}
             </div>
@@ -486,7 +730,7 @@ export function BillingPage() {
                 <Input type="number" min={0} max={50} step="0.5" disabled={taxExempt} value={taxExempt ? 0 : taxRate} onChange={(e) => setTaxRate(Number(e.target.value))} />
               </div>
               <label className="flex items-center gap-2 text-xs font-medium pb-2.5 cursor-pointer">
-                <input type="checkbox" checked={taxExempt} onChange={(e) => setTaxExempt(e.target.checked)} className="accent-emerald-600" />
+                <input type="checkbox" checked={taxExempt} onChange={(e) => setTaxExempt(e.target.checked)} className="accent-[#232A3F]" />
                 Tax-Exempt Invoice
               </label>
             </div>
@@ -496,68 +740,52 @@ export function BillingPage() {
               <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional invoice notes..." />
             </div>
 
-            <div className="bg-slate-50 dark:bg-slate-900 rounded-lg p-3.5 text-xs space-y-1 border border-slate-200 dark:border-slate-800">
-              <div className="flex justify-between"><span>{t('Subtotal')}</span><span>{fmtCurrency(subtotal)}</span></div>
-              <div className="flex justify-between text-rose-600"><span>{t('Discount')} ({discountType === 'PERCENT' ? `${tn(discountValue)}%` : (isBn ? 'নির্দিষ্ট' : 'Fixed')})</span><span>-{fmtCurrency(discountAmount)}</span></div>
-              <div className="flex justify-between"><span>{isBn ? 'কর' : 'Tax'} ({taxExempt ? (isBn ? 'করমুক্ত' : 'Exempt') : `${tn(taxRate)}%`})</span><span>{fmtCurrency(tax)}</span></div>
-              <div className="flex justify-between font-bold text-sm pt-1.5 border-t border-slate-200 dark:border-slate-700"><span>{t('Total Invoice Amount')}</span><span>{fmtCurrency(total)}</span></div>
+            <div className="bg-slate-50 dark:bg-slate-900 rounded-xl p-3.5 text-xs space-y-1 border border-[#232A3F]/10 dark:border-[#EEF0F6]/10">
+              <div className="flex justify-between"><span>Subtotal</span><span className="font-mono tabular-nums">{fmtCurrency(subtotal)}</span></div>
+              <div className="flex justify-between text-rose-600">
+                <span>Discount ({discountType === 'PERCENT' ? `${discountValue}%` : 'Fixed'})</span>
+                <span className="font-mono tabular-nums">-{fmtCurrency(discountAmount)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Tax ({taxExempt ? 'Exempt' : `${taxRate}%`})</span>
+                <span className="font-mono tabular-nums">{fmtCurrency(tax)}</span>
+              </div>
+              <div className="flex justify-between font-bold text-sm pt-1.5 border-t border-[#232A3F]/12 dark:border-[#EEF0F6]/12">
+                <span>Total Invoice Amount</span>
+                <span className="font-mono tabular-nums">{fmtCurrency(total)}</span>
+              </div>
             </div>
 
             <div className="flex justify-end gap-2 pt-1">
               <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>
-              <Button type="submit" disabled={saveMut.isPending}>{saveMut.isPending ? 'Saving...' : editing ? 'Save Changes' : 'Create Invoice'}</Button>
+              <Button type="submit" disabled={saveMut.isPending}>
+                {saveMut.isPending ? 'Saving...' : editing ? 'Save Changes' : 'Create Invoice'}
+              </Button>
             </div>
           </form>
-        </QuickModal>
-      )}
-
-      {viewInv && (
-        <QuickModal title={`Invoice Details — ${viewInv.invoiceCode}`} size="lg" onClose={() => setViewInv(null)}>
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div className="bg-slate-50 dark:bg-slate-900 p-2.5 rounded-lg"><p className="text-slate-500">Patient</p><p className="font-semibold">{viewInv.patient?.firstName} {viewInv.patient?.lastName}</p></div>
-              <div className="bg-slate-50 dark:bg-slate-900 p-2.5 rounded-lg"><p className="text-slate-500">Payer</p><p className="font-semibold">{viewInv.payerName ?? 'Self-Pay'}</p></div>
-              <div className="bg-slate-50 dark:bg-slate-900 p-2.5 rounded-lg"><p className="text-slate-500">Issue / Due</p><p className="font-semibold">{fmtDateOnly(viewInv.issueDate)} → {fmtDateOnly(viewInv.dueDate)}</p></div>
-              <div className="bg-slate-50 dark:bg-slate-900 p-2.5 rounded-lg"><p className="text-slate-500">Status</p><Badge tone={tone(viewInv.status)}>{fmtEnum(viewInv.status)}</Badge></div>
-            </div>
-            <table className="w-full text-xs border-collapse">
-              <thead><tr className="border-b border-slate-200 dark:border-slate-700 text-slate-500"><th className="py-2 text-left">Description</th><th className="py-2 text-left">Category</th><th className="py-2 text-right">Qty</th><th className="py-2 text-right">Unit Price</th><th className="py-2 text-right">Total</th></tr></thead>
-              <tbody>
-                {(viewInv.items ?? []).map((it: any) => (
-                  <tr key={it.id} className="border-b border-slate-100 dark:border-slate-800">
-                    <td className="py-2 font-medium">{it.description}</td>
-                    <td className="py-2">{fmtEnum(it.category)}</td>
-                    <td className="py-2 text-right tabular-nums">{tn(it.quantity)}</td>
-                    <td className="py-2 text-right">{fmtCurrency(Number(it.unitPrice))}</td>
-                    <td className="py-2 text-right font-semibold">{fmtCurrency(Number(it.totalPrice))}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <div className="text-xs space-y-1 bg-slate-50 dark:bg-slate-900 rounded-lg p-3">
-              <div className="flex justify-between"><span>{t('Subtotal')}</span><span>{fmtCurrency(Number(viewInv.subtotal))}</span></div>
-              <div className="flex justify-between"><span>{t('Discount')}</span><span>-{fmtCurrency(Number(viewInv.discount))}</span></div>
-              <div className="flex justify-between"><span>{isBn ? 'কর' : 'Tax'} ({viewInv.taxExempt ? (isBn ? 'করমুক্ত' : 'Exempt') : `${tn(viewInv.taxRate)}%`})</span><span>{fmtCurrency(Number(viewInv.taxAmount))}</span></div>
-              <div className="flex justify-between font-bold text-sm pt-1 border-t border-slate-200 dark:border-slate-700"><span>{t('Total / Paid / Balance Due')}</span><span>{fmtCurrency(Number(viewInv.totalAmount))} / {fmtCurrency(Number(viewInv.paidAmount))} / {fmtCurrency(Number(viewInv.balanceDue))}</span></div>
-            </div>
-            {viewInv.notes && <p className="text-xs text-slate-600 dark:text-slate-400"><strong>{t('Notes')}:</strong> {viewInv.notes}</p>}
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" onClick={() => downloadAuthFile(`/api/billing/invoices/${viewInv.id}/pdf`, `invoice-${viewInv.invoiceCode}.pdf`)}><FileDown className="h-4 w-4" /> Download PDF</Button>
-              <Button onClick={() => setViewInv(null)}>Close</Button>
-            </div>
-          </div>
         </QuickModal>
       )}
 
       {payInv && (
         <QuickModal title={`Record Payment — ${payInv.invoiceCode}`} onClose={() => setPayInv(null)}>
           <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); payMut.mutate(); }}>
-            <div className="rounded-lg bg-slate-50 dark:bg-slate-900 p-2.5 text-xs flex justify-between">
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-900 p-2.5 text-xs flex justify-between">
               <span>Remaining Balance Due</span>
-              <strong className="text-rose-600">{fmtCurrency(Math.max(0, Number(payInv.totalAmount) - Number(payInv.paidAmount)))}</strong>
+              <strong className="text-rose-600 font-mono tabular-nums">
+                {fmtCurrency(Math.max(0, Number(payInv.totalAmount) - Number(payInv.paidAmount)))}
+              </strong>
             </div>
             <div><label className="block text-xs font-medium text-slate-600 mb-1">Amount (৳) *</label><Input required type="number" step="0.01" min={0.01} value={payForm.amount} onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })} /></div>
-            <div><label className="block text-xs font-medium text-slate-600 mb-1">Method</label><Select value={payForm.method} onChange={(e) => setPayForm({ ...payForm, method: e.target.value })}><option value="CARD">Card</option><option value="CASH">Cash</option><option value="BANK_TRANSFER">Bank Transfer</option><option value="MOBILE_WALLET">Mobile Wallet</option><option value="INSURANCE">Insurance</option></Select></div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Method</label>
+              <Select value={payForm.method} onChange={(e) => setPayForm({ ...payForm, method: e.target.value })}>
+                <option value="CARD">Card</option>
+                <option value="CASH">Cash</option>
+                <option value="BANK_TRANSFER">Bank Transfer</option>
+                <option value="MOBILE_WALLET">Mobile Wallet</option>
+                <option value="INSURANCE">Insurance</option>
+              </Select>
+            </div>
             <div><label className="block text-xs font-medium text-slate-600 mb-1">Reference</label><Input value={payForm.reference} onChange={(e) => setPayForm({ ...payForm, reference: e.target.value })} /></div>
             <div><label className="block text-xs font-medium text-slate-600 mb-1">Notes</label><Input value={payForm.notes} onChange={(e) => setPayForm({ ...payForm, notes: e.target.value })} /></div>
             <div className="flex justify-end gap-2 pt-2">
@@ -572,15 +800,7 @@ export function BillingPage() {
         <QuickModal title={`Void Invoice — ${voidInv.invoiceCode}`} onClose={() => setVoidInv(null)}>
           <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); voidMut.mutate(); }}>
             <p className="text-sm text-slate-600 dark:text-slate-300">
-              {isBn ? (
-                <>
-                  <strong>{voidInv.invoiceCode}</strong> বাতিল (ভয়েড) করলে এটি বকেয়া তালিকা থেকে সরে যাবে। এটি পূর্বাবস্থায় ফেরানো যাবে না।
-                </>
-              ) : (
-                <>
-                  Voiding <strong>{voidInv.invoiceCode}</strong> removes it from open receivables. This cannot be undone.
-                </>
-              )}
+              Voiding <strong>{voidInv.invoiceCode}</strong> removes it from open receivables. This cannot be undone.
             </p>
             <div><label className="block text-xs font-medium text-slate-600 mb-1">Reason for Void *</label><Input required value={voidReason} onChange={(e) => setVoidReason(e.target.value)} placeholder="Duplicate invoice, billing error..." /></div>
             <div className="flex justify-end gap-2 pt-2">

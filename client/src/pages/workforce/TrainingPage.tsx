@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { GraduationCap, Paperclip, Pencil, Plus, Search, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, GraduationCap, Paperclip, Pencil, Plus, Search, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 import { fmtDateOnly, fmtEnum, sortByNameAsc } from '../../lib/utils';
@@ -170,8 +171,8 @@ export function TrainingPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Training &amp; Competency</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Training &amp; Competency</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Track mandatory clinical certifications, course completions, scores, expiry dates, and department compliance.
           </p>
         </div>
@@ -181,25 +182,49 @@ export function TrainingPage() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Total Assignments</p>
-          <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">{kpis.total}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-emerald-600">Completed</p>
-          <p className="text-2xl font-bold text-emerald-600 mt-1">{kpis.completed}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-blue-600">Overall Compliance</p>
-          <p className="text-2xl font-bold text-blue-600 mt-1">{kpis.pct}%</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-amber-600">Mandatory Done</p>
-          <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">
-            {kpis.mandatoryDone} / {kpis.mandatory}
-          </p>
-        </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          title="Total Assignments"
+          value={kpis.total}
+          icon={GraduationCap}
+          tone="sky"
+          loading={isLoading}
+          subtitle={`${complianceByDept.length} departments tracked`}
+          trendIcon="none"
+          onClick={() => setStatusFilter('ALL')}
+        />
+        <KpiCard
+          title="Completed"
+          value={kpis.completed}
+          icon={CheckCircle2}
+          tone="lime"
+          loading={isLoading}
+          subtitle="Certified courses finished"
+          progress={kpis.pct}
+          trendIcon="none"
+          onClick={() => setStatusFilter('COMPLETED')}
+        />
+        <KpiCard
+          title="Overall Compliance"
+          value={`${kpis.pct}%`}
+          icon={ShieldCheck}
+          tone="aqua"
+          loading={isLoading}
+          subtitle="Institutional completion rate"
+          progress={kpis.pct}
+          badge={kpis.pct >= 80 ? { tone: 'ok', label: 'On Target' } : { tone: 'warning', label: 'Needs Push' }}
+          trendIcon="up"
+        />
+        <KpiCard
+          title="Mandatory Done"
+          value={`${kpis.mandatoryDone} / ${kpis.mandatory}`}
+          icon={Paperclip}
+          tone="butter"
+          loading={isLoading}
+          subtitle="Required safety trainings"
+          progress={kpis.mandatory > 0 ? Math.round((kpis.mandatoryDone / kpis.mandatory) * 100) : 0}
+          trendIcon="none"
+        />
       </div>
 
       {/* Department Compliance Breakdown */}
@@ -207,7 +232,7 @@ export function TrainingPage() {
         <Card className="p-4">
           <div className="flex items-center gap-2 mb-3">
             <ShieldCheck className="h-4 w-4 text-emerald-600" />
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Department Compliance</h2>
+            <h2 className="text-sm font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Department Compliance</h2>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {complianceByDept.map((d) => (
@@ -216,7 +241,7 @@ export function TrainingPage() {
                   <span className="font-medium text-slate-700 dark:text-slate-300 truncate">{d.department}</span>
                   <span className="text-slate-500 tabular-nums">{d.completed}/{d.total} ({d.pct}%)</span>
                 </div>
-                <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div className="h-2 rounded-full bg-[#F6F3EC] dark:bg-[#141824] overflow-hidden">
                   <div
                     className={`h-full transition-all ${d.pct >= 80 ? 'bg-emerald-500' : d.pct >= 50 ? 'bg-amber-500' : 'bg-rose-500'}`}
                     style={{ width: `${d.pct}%` }}
@@ -256,13 +281,13 @@ export function TrainingPage() {
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
           {isLoading ? (
-            <p className="p-6 text-sm text-slate-500">Loading training records...</p>
+            <TableSkeleton rows={5} cols={5} />
           ) : filtered.length === 0 ? (
             <p className="p-6 text-sm text-slate-500">No training records match your filters.</p>
           ) : (
             <table className="w-full text-xs text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase text-slate-500 bg-slate-50 dark:bg-slate-800/50">
+                <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-[11px] uppercase text-slate-500 bg-[#F6F3EC]/70 dark:bg-[#141824]/70">
                   <th className="px-2 py-2">Employee</th>
                   <th className="px-2 py-2">Department</th>
                   <th className="px-2 py-2 min-w-[180px]">Course Title</th>
@@ -276,8 +301,8 @@ export function TrainingPage() {
               </thead>
               <tbody>
                 {filtered.map((r: any) => (
-                  <tr key={r.id} className="border-b border-slate-100 dark:border-slate-800/60 hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
-                    <td className="px-2 py-2 font-medium text-slate-900 dark:text-slate-100 max-w-[120px] leading-tight">
+                  <tr key={r.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60 hover:bg-[#F6F3EC]/50 dark:hover:bg-[#252D42]/50">
+                    <td className="px-2 py-2 font-medium text-[#232A3F] dark:text-[#EEF0F6] max-w-[120px] leading-tight">
                       {r.employeeName}
                     </td>
                     <td className="px-2 py-2 text-xs text-slate-600 dark:text-slate-300 leading-tight">{r.departmentName}</td>
@@ -330,7 +355,7 @@ export function TrainingPage() {
                         type="button"
                         key={p.title}
                         onClick={() => setForm((prev) => ({ ...prev, title: p.title, category: p.category, mandatory: p.mandatory }))}
-                        className="text-[11px] rounded-md border border-slate-200 dark:border-slate-700 px-2 py-1 hover:border-emerald-400 hover:text-emerald-700 transition"
+                        className="text-[11px] rounded-md border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 px-2 py-1 hover:border-emerald-400 hover:text-emerald-700 transition"
                       >
                         {p.title.split(' ').slice(0, 3).join(' ')}
                       </button>

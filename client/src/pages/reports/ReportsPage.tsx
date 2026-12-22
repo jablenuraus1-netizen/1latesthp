@@ -1,8 +1,24 @@
 import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, Download, Filter, Printer, RefreshCw, Search } from 'lucide-react';
+import {
+  Ambulance,
+  BarChart3,
+  BedDouble,
+  CheckCircle2,
+  Download,
+  Filter,
+  Printer,
+  Receipt,
+  RefreshCw,
+  Search,
+  Stethoscope,
+  UserCog,
+  Users,
+  Wallet,
+} from 'lucide-react';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select, Skeleton } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { downloadAuthFile } from '../../components/ui/QuickModal';
 import { fmtCurrency, fmtNumber, sortByNameAsc } from '../../lib/utils';
 import { useLanguage } from '../../i18n/LanguageContext';
@@ -57,11 +73,11 @@ export function ReportsPage() {
 
       <div className="flex flex-wrap items-start justify-between gap-3 print:hidden">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 flex items-center gap-2">
+          <h1 className="text-2xl font-bold tracking-tight text-[#232A3F] dark:text-[#EEF0F6] flex items-center gap-2">
             <BarChart3 className="h-6 w-6 text-emerald-600" />
             {t('Reports & Analytics Suite')}
           </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             {t('Live institutional data analytics across clinical, financial, operational, diagnostic, and compliance domains.')}
           </p>
         </div>
@@ -76,55 +92,105 @@ export function ReportsPage() {
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 print:grid-cols-4">
-        <Card className="p-3.5">
-          <p className="text-[11px] font-medium text-slate-500 whitespace-nowrap">{t('Total Patients')}</p>
-          {isLoading ? <Skeleton className="h-7 w-14 mt-1" /> : <p className="text-xl font-bold tabular-nums text-slate-900 dark:text-slate-100 mt-1">{tn(kpis.totalPatients ?? 0)}</p>}
-        </Card>
-        <Card className="p-3.5">
-          <p className="text-[11px] font-medium text-slate-500 whitespace-nowrap">{t('Doctors')}</p>
-          {isLoading ? <Skeleton className="h-7 w-12 mt-1" /> : <p className="text-xl font-bold tabular-nums text-indigo-600 mt-1">{tn(kpis.totalDoctors ?? 0)}</p>}
-        </Card>
-        <Card className="p-3.5">
-          <p className="text-[11px] font-medium text-slate-500 whitespace-nowrap">{t('Total Staff')}</p>
-          {isLoading ? <Skeleton className="h-7 w-12 mt-1" /> : <p className="text-xl font-bold tabular-nums text-slate-900 dark:text-slate-100 mt-1">{tn(kpis.totalStaff ?? 0)}</p>}
-        </Card>
-        <Card className="p-3.5">
-          <p className="text-[11px] font-medium text-slate-500 whitespace-nowrap">{t('IPD Admitted')}</p>
-          {isLoading ? <Skeleton className="h-7 w-12 mt-1" /> : <p className="text-xl font-bold tabular-nums text-blue-600 mt-1">{tn(kpis.activeAdmissions ?? 0)}</p>}
-        </Card>
-        <Card className="p-3.5">
-          <p className="text-[11px] font-medium text-slate-500 whitespace-nowrap">{t('Total Billed')}</p>
-          {isLoading ? <Skeleton className="h-7 w-24 mt-1" /> : <p className="text-xl font-bold tabular-nums text-slate-900 dark:text-slate-100 mt-1 whitespace-nowrap">{fmtCurrency(kpis.totalRevenueBdt ?? 0)}</p>}
-        </Card>
-        <Card className="p-3.5">
-          <p className="text-[11px] font-medium text-slate-500 whitespace-nowrap">{t('Net Collected')}</p>
-          {isLoading ? (
-            <Skeleton className="h-7 w-24 mt-1" />
-          ) : (
-            <div>
-              <p className="text-xl font-bold tabular-nums text-emerald-600 mt-1 whitespace-nowrap">{fmtCurrency(kpis.collectedRevenueBdt ?? 0)}</p>
-              {(kpis.refundedBdt ?? 0) > 0 && (
-                <p className="text-[11px] text-slate-500 tabular-nums mt-0.5">
-                  {t('Gross')} {fmtCurrency(kpis.grossCollectedBdt ?? 0)} · −{fmtCurrency(kpis.refundedBdt ?? 0)} {t('ref.')}
-                </p>
-              )}
-            </div>
-          )}
-        </Card>
-        <Card className="p-3.5">
-          <p className="text-[11px] font-medium text-slate-500 whitespace-nowrap">{t('Outstanding AR')}</p>
-          {isLoading ? <Skeleton className="h-7 w-24 mt-1" /> : <p className="text-xl font-bold tabular-nums text-amber-600 mt-1 whitespace-nowrap">{fmtCurrency(kpis.outstandingArBdt ?? 0)}</p>}
-        </Card>
-        <Card className="p-3.5">
-          <p className="text-[11px] font-medium text-slate-500 whitespace-nowrap">{t('Ambulances')}</p>
-          {isLoading ? <Skeleton className="h-7 w-12 mt-1" /> : <p className="text-xl font-bold tabular-nums text-slate-900 dark:text-slate-100 mt-1">{tn(kpis.ambulanceCount ?? 0)}</p>}
-        </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 print:grid-cols-4">
+        <KpiCard
+          title={t('Total Patients')}
+          value={tn(kpis.totalPatients ?? 0)}
+          icon={Users}
+          tone="sky"
+          loading={isLoading}
+          subtitle="Registered EHR profiles"
+          trendIcon="up"
+        />
+        <KpiCard
+          title={t('Doctors')}
+          value={tn(kpis.totalDoctors ?? 0)}
+          icon={Stethoscope}
+          tone="aqua"
+          loading={isLoading}
+          subtitle={
+            (kpis.totalStaff ?? 0) > 0
+              ? `${Math.round(((kpis.totalDoctors ?? 0) / (kpis.totalStaff ?? 1)) * 100)}% of total staff`
+              : 'Active consultants'
+          }
+          trendIcon="none"
+        />
+        <KpiCard
+          title={t('Total Staff')}
+          value={tn(kpis.totalStaff ?? 0)}
+          icon={UserCog}
+          tone="butter"
+          loading={isLoading}
+          subtitle="Active employees & doctors"
+          trendIcon="none"
+        />
+        <KpiCard
+          title={t('IPD Admitted')}
+          value={tn(kpis.activeAdmissions ?? 0)}
+          icon={BedDouble}
+          tone="lime"
+          loading={isLoading}
+          subtitle="Active inpatient stays"
+          trendIcon="activity"
+        />
+        <KpiCard
+          title={t('Total Billed')}
+          value={fmtCurrency(kpis.totalRevenueBdt ?? 0)}
+          icon={Receipt}
+          tone="sky"
+          loading={isLoading}
+          subtitle="Gross invoice value"
+          trendIcon="up"
+        />
+        <KpiCard
+          title={t('Net Collected')}
+          value={fmtCurrency(kpis.collectedRevenueBdt ?? 0)}
+          icon={CheckCircle2}
+          tone="lime"
+          loading={isLoading}
+          meta={
+            (kpis.refundedBdt ?? 0) > 0
+              ? `${t('Gross')} ${fmtCurrency(kpis.grossCollectedBdt ?? 0)} · −${fmtCurrency(kpis.refundedBdt ?? 0)} ${t('ref.')}`
+              : undefined
+          }
+          subtitle="After refunds"
+          progress={
+            (kpis.totalRevenueBdt ?? 0) > 0
+              ? Math.round(((kpis.collectedRevenueBdt ?? 0) / (kpis.totalRevenueBdt ?? 1)) * 100)
+              : 0
+          }
+          progressLabel={`${(kpis.totalRevenueBdt ?? 0) > 0 ? Math.round(((kpis.collectedRevenueBdt ?? 0) / (kpis.totalRevenueBdt ?? 1)) * 100) : 0}% collected`}
+          trendIcon="none"
+        />
+        <KpiCard
+          title={t('Outstanding AR')}
+          value={fmtCurrency(kpis.outstandingArBdt ?? 0)}
+          icon={Wallet}
+          tone="butter"
+          loading={isLoading}
+          subtitle="Awaiting settlement"
+          progress={
+            (kpis.totalRevenueBdt ?? 0) > 0
+              ? Math.round(((kpis.outstandingArBdt ?? 0) / (kpis.totalRevenueBdt ?? 1)) * 100)
+              : 0
+          }
+          badge={(kpis.outstandingArBdt ?? 0) > 0 ? { tone: 'warning', label: 'Receivable' } : { tone: 'ok', label: 'Clear' }}
+          trendIcon="none"
+        />
+        <KpiCard
+          title={t('Ambulances')}
+          value={tn(kpis.ambulanceCount ?? 0)}
+          icon={Ambulance}
+          tone="aqua"
+          loading={isLoading}
+          subtitle="Emergency dispatch fleet"
+          trendIcon="none"
+        />
       </div>
 
       {/* Category Tabs & Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800/80">
+        <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#F6F3EC] dark:bg-[#141824]">
           {CATEGORIES.map((cat) => {
             const active = category === cat;
             return (
@@ -132,8 +198,8 @@ export function ReportsPage() {
                 key={cat}
                 type="button"
                 onClick={() => setCategory(cat)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap shrink-0 ${
-                  active ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-400'
+                className={`px-3 py-1.5 text-xs font-semibold rounded-full transition whitespace-nowrap shrink-0 ${
+                  active ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm' : 'text-slate-600 dark:text-slate-400'
                 }`}
               >
                 {t(cat)}
@@ -173,11 +239,11 @@ export function ReportsPage() {
           {(category === 'All' || category === 'Clinical') && (
             <Card className="p-5 space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="font-bold text-base text-slate-900 dark:text-slate-100">{t('Clinical Domain: OPD, IPD & Emergency')}</h2>
+                <h2 className="font-bold text-base text-[#232A3F] dark:text-[#EEF0F6]">{t('Clinical Domain: OPD, IPD & Emergency')}</h2>
                 <Badge tone="emerald">Live Data</Badge>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-4 space-y-2">
+                <div className="rounded-lg bg-[#F6F3EC]/70 dark:bg-[#141824]/70 p-4 space-y-2">
                   <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">Emergency Triage Breakdown</p>
                   {(clinical.emergencyTriage ?? []).map((trio: any) => (
                     <div key={trio.level} className="flex justify-between text-xs">
@@ -186,7 +252,7 @@ export function ReportsPage() {
                     </div>
                   ))}
                 </div>
-                <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-4 space-y-2">
+                <div className="rounded-lg bg-[#F6F3EC]/70 dark:bg-[#141824]/70 p-4 space-y-2">
                   <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">Maternity &amp; ICU Metrics</p>
                   <div className="space-y-1.5 text-xs">
                     <div className="flex justify-between"><span>Deliveries / C-Sections:</span><span className="font-semibold">{clinical.maternityStats?.deliveries} ({clinical.maternityStats?.cSections} C-S)</span></div>
@@ -195,7 +261,7 @@ export function ReportsPage() {
                     <div className="flex justify-between"><span>Surgery Success Rate:</span><span className="font-semibold text-emerald-600">{clinical.surgeryVolume?.successRate}%</span></div>
                   </div>
                 </div>
-                <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-4 space-y-2">
+                <div className="rounded-lg bg-[#F6F3EC]/70 dark:bg-[#141824]/70 p-4 space-y-2">
                   <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">Inpatient Ward Occupancy</p>
                   {(operational.wardOccupancy ?? []).slice(0, 3).map((w: any) => (
                     <div key={w.wardName} className="flex justify-between text-xs">
@@ -212,20 +278,20 @@ export function ReportsPage() {
           {(category === 'All' || category === 'Financial') && (
             <Card className="p-5 space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="font-bold text-base text-slate-900 dark:text-slate-100">{t('Financial Domain: Revenue, AR Aging & AP Payables (৳ BDT)')}</h2>
+                <h2 className="font-bold text-base text-[#232A3F] dark:text-[#EEF0F6]">{t('Financial Domain: Revenue, AR Aging & AP Payables (৳ BDT)')}</h2>
                 <Badge tone="emerald">Live Data</Badge>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-4 space-y-2">
+                <div className="rounded-lg bg-[#F6F3EC]/70 dark:bg-[#141824]/70 p-4 space-y-2">
                   <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">Accounts Receivable (AR) Aging</p>
                   {(financial.arAging ?? []).map((ar: any) => (
                     <div key={ar.bracket} className="flex justify-between text-xs">
                       <span>{ar.bracket}</span>
-                      <span className="font-semibold tabular-nums text-slate-900 dark:text-slate-100">{fmtCurrency(ar.amount)}</span>
+                      <span className="font-semibold tabular-nums text-[#232A3F] dark:text-[#EEF0F6]">{fmtCurrency(ar.amount)}</span>
                     </div>
                   ))}
                 </div>
-                <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-4 space-y-2">
+                <div className="rounded-lg bg-[#F6F3EC]/70 dark:bg-[#141824]/70 p-4 space-y-2">
                   <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">Insurance TPA Claims Status</p>
                   {(financial.insuranceClaims ?? []).map((cl: any) => (
                     <div key={cl.provider} className="flex justify-between text-xs">
@@ -242,17 +308,17 @@ export function ReportsPage() {
           {(category === 'All' || category === 'Operational') && (
             <Card className="p-5 space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="font-bold text-base text-slate-900 dark:text-slate-100">{t('Operational Domain: Wards, Fleet & Appointments')}</h2>
+                <h2 className="font-bold text-base text-[#232A3F] dark:text-[#EEF0F6]">{t('Operational Domain: Wards, Fleet & Appointments')}</h2>
                 <Badge tone="emerald">Live Data</Badge>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-                <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-4 space-y-1.5">
+                <div className="rounded-lg bg-[#F6F3EC]/70 dark:bg-[#141824]/70 p-4 space-y-1.5">
                   <p className="font-semibold text-slate-700 dark:text-slate-300">Appointment Conversion</p>
                   <p>Total Scheduled: <span className="font-bold">{operational.appointmentStats?.total}</span></p>
                   <p>Completed: <span className="font-bold text-emerald-600">{operational.appointmentStats?.completed}</span></p>
                   <p>No-Show Rate: <span className="font-bold text-rose-600">{operational.appointmentStats?.noShowRate ?? 0}%</span> <span className="text-slate-500">({operational.appointmentStats?.noShow ?? 0})</span></p>
                 </div>
-                <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-4 space-y-1.5">
+                <div className="rounded-lg bg-[#F6F3EC]/70 dark:bg-[#141824]/70 p-4 space-y-1.5">
                   <p className="font-semibold text-slate-700 dark:text-slate-300">Ambulance Fleet Status</p>
                   {(operational.ambulanceSummary ?? []).map((am: any) => (
                     <div key={am.plate} className="flex justify-between">
@@ -261,7 +327,7 @@ export function ReportsPage() {
                     </div>
                   ))}
                 </div>
-                <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-4 space-y-1.5">
+                <div className="rounded-lg bg-[#F6F3EC]/70 dark:bg-[#141824]/70 p-4 space-y-1.5">
                   <p className="font-semibold text-slate-700 dark:text-slate-300">Facility Work Orders</p>
                   {(operational.facilityWorkOrders ?? []).slice(0, 3).map((wo: any, idx: number) => (
                     <div key={idx} className="flex justify-between">
@@ -278,7 +344,7 @@ export function ReportsPage() {
           {(category === 'All' || category === 'Diagnostics & Pharmacy') && (
             <Card className="p-5 space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="font-bold text-base text-slate-900 dark:text-slate-100">{t('Diagnostics & Pharmacy: Lab TAT & Inventory Risk')}</h2>
+                <h2 className="font-bold text-base text-[#232A3F] dark:text-[#EEF0F6]">{t('Diagnostics & Pharmacy: Lab TAT & Inventory Risk')}</h2>
                 <Badge tone="emerald">Live Data</Badge>
               </div>
               <div className="overflow-x-auto">
@@ -292,7 +358,7 @@ export function ReportsPage() {
                       <th className="px-3 py-2 text-center">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                     {(diagPharm.pharmacyFastMoving ?? []).slice(0, 5).map((m: any, idx: number) => (
                       <tr key={idx} className="hover:bg-slate-50/50">
                         <td className="px-3 py-2.5 font-medium">{m.name} <span className="text-slate-400">({m.generic})</span></td>
@@ -312,17 +378,17 @@ export function ReportsPage() {
           {(category === 'All' || category === 'HR & Payroll') && (
             <Card className="p-5 space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="font-bold text-base text-slate-900 dark:text-slate-100">{t('HR & Payroll: Staff Headcount & Attendance')}</h2>
+                <h2 className="font-bold text-base text-[#232A3F] dark:text-[#EEF0F6]">{t('HR & Payroll: Staff Headcount & Attendance')}</h2>
                 <Badge tone="emerald">Live Data</Badge>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-4 space-y-2">
+                <div className="rounded-lg bg-[#F6F3EC]/70 dark:bg-[#141824]/70 p-4 space-y-2">
                   <p className="font-semibold text-slate-700 dark:text-slate-300">Attendance Summary</p>
                   <div className="flex justify-between"><span>Present Today:</span><span className="font-bold text-emerald-600">{hrPayroll.attendanceSummary?.present}</span></div>
                   <div className="flex justify-between"><span>Absent:</span><span className="font-bold text-rose-600">{hrPayroll.attendanceSummary?.absent}</span></div>
                   <div className="flex justify-between"><span>Late Arrivals:</span><span className="font-bold text-amber-600">{hrPayroll.attendanceSummary?.late}</span></div>
                 </div>
-                <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-4 space-y-2">
+                <div className="rounded-lg bg-[#F6F3EC]/70 dark:bg-[#141824]/70 p-4 space-y-2">
                   <p className="font-semibold text-slate-700 dark:text-slate-300">Department Headcounts</p>
                   {(hrPayroll.headcount ?? []).slice(0, 4).map((h: any) => (
                     <div key={h.department} className="flex justify-between">
@@ -339,25 +405,25 @@ export function ReportsPage() {
           {(category === 'All' || category === 'Quality & Compliance') && (
             <Card className="p-5 space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="font-bold text-base text-slate-900 dark:text-slate-100">{t('Quality & Compliance: Incidents, SLAs & Audits')}</h2>
+                <h2 className="font-bold text-base text-[#232A3F] dark:text-[#EEF0F6]">{t('Quality & Compliance: Incidents, SLAs & Audits')}</h2>
                 <Badge tone="emerald">Live Data</Badge>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-3">
-                  <p className="text-slate-500">Incident Reports</p>
-                  <p className="text-lg font-bold text-slate-900 dark:text-slate-100 mt-0.5">{quality.qualitySummary?.incidentsCount}</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div className="rounded-[16px] bg-[#FBEBB5] text-[#232A3F] p-3.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider opacity-70">Incident Reports</p>
+                  <p className="text-xl font-extrabold font-mono mt-1">{quality.qualitySummary?.incidentsCount ?? 0}</p>
                 </div>
-                <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-3">
-                  <p className="text-slate-500">Grievances Logged</p>
-                  <p className="text-lg font-bold text-slate-900 dark:text-slate-100 mt-0.5">{quality.qualitySummary?.grievancesCount}</p>
+                <div className="rounded-[16px] bg-[#CFE5F8] text-[#232A3F] p-3.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider opacity-70">Grievances Logged</p>
+                  <p className="text-xl font-extrabold font-mono mt-1">{quality.qualitySummary?.grievancesCount ?? 0}</p>
                 </div>
-                <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-3">
-                  <p className="text-slate-500">Consents Signed</p>
-                  <p className="text-lg font-bold text-emerald-600 mt-0.5">{quality.qualitySummary?.consentsSigned}</p>
+                <div className="rounded-[16px] bg-[#E3F1BC] text-[#232A3F] p-3.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider opacity-70">Consents Signed</p>
+                  <p className="text-xl font-extrabold font-mono mt-1">{quality.qualitySummary?.consentsSigned ?? 0}</p>
                 </div>
-                <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-3">
-                  <p className="text-slate-500">Clinical Compliance</p>
-                  <p className="text-lg font-bold text-indigo-600 mt-0.5">{quality.qualitySummary?.avgCompliance}%</p>
+                <div className="rounded-[16px] bg-[#CDEFE8] text-[#232A3F] p-3.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider opacity-70">Clinical Compliance</p>
+                  <p className="text-xl font-extrabold font-mono mt-1">{quality.qualitySummary?.avgCompliance ?? 0}%</p>
                 </div>
               </div>
             </Card>
@@ -365,14 +431,14 @@ export function ReportsPage() {
 
           {/* Quick Export Downloads */}
           <Card className="p-5 space-y-3 print:hidden">
-            <h2 className="font-bold text-base text-slate-900 dark:text-slate-100">{t('One-Click CSV Report Downloads')}</h2>
+            <h2 className="font-bold text-base text-[#232A3F] dark:text-[#EEF0F6]">{t('One-Click CSV Report Downloads')}</h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {[
                 { title: 'Patients Directory', url: '/api/patients/export/csv', filename: 'patients-export.csv' },
                 { title: 'Staff Roster', url: '/api/employees/export/csv', filename: 'employees-export.csv' },
                 { title: 'Invoices Ledger', url: '/api/billing/export/csv', filename: 'invoices-export.csv' },
               ].map((ex) => (
-                <div key={ex.url} className="rounded-lg border border-slate-200 dark:border-slate-800 p-3.5 flex items-center justify-between gap-2">
+                <div key={ex.url} className="rounded-2xl border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 p-3.5 flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-slate-800 dark:text-slate-200">{t(ex.title)}</span>
                   <Button variant="secondary" onClick={() => downloadAuthFile(ex.url, ex.filename)} className="text-xs px-2.5 py-1 whitespace-nowrap">
                     <Download className="h-3.5 w-3.5" /> CSV

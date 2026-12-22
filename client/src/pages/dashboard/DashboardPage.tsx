@@ -42,6 +42,7 @@ import {
   fmtNumber,
 } from '../../lib/utils';
 import { Button, Card, Skeleton } from '../../components/ui/Primitives';
+import { KpiCard, type KpiBadge, type KpiTone } from '../../components/ui/KpiCard';
 
 interface DashboardSummary {
   lastUpdated?: string;
@@ -130,40 +131,7 @@ function getTimeGreeting(): string {
   return 'Good evening';
 }
 
-function Sparkline({ data, stroke = '#232A3F' }: { data: number[]; stroke?: string }) {
-  const points = data.length > 1 ? data : [2, 3, 2, 4, 3, 5, 4];
-  const min = Math.min(...points);
-  const max = Math.max(...points);
-  const range = max - min || 1;
-  const width = 76;
-  const height = 26;
-  const coords = points
-    .map((v, idx) => {
-      const x = (idx / (points.length - 1)) * width;
-      const y = height - 3 - ((v - min) / range) * (height - 6);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(' ');
-
-  return (
-    <svg
-      width={width}
-      height={height}
-      viewBox={`0 0 ${width} ${height}`}
-      className="shrink-0 overflow-visible"
-      aria-hidden="true"
-    >
-      <polyline
-        fill="none"
-        stroke={stroke}
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        points={coords}
-      />
-    </svg>
-  );
-}
+// Sparkline rendered via shared KpiCard component
 
 export function DashboardPage() {
   const navigate = useNavigate();
@@ -292,117 +260,147 @@ export function DashboardPage() {
   const icuTot = k.icuTotal ?? 5;
   const pendingReports = k.pendingReports ?? k.pendingLabs + (k.pendingRadiology ?? 0);
 
-  const kpiTiles = [
+  const occBeds = Math.max(0, totalBeds - freeBeds);
+  const occPct = totalBeds > 0 ? Math.round((occBeds / totalBeds) * 100) : 0;
+  const refundedAmt = k.refundedAmount ?? 0;
+  const grossRev = k.grossRevenue ?? k.totalRevenue;
+
+  const kpiTiles: {
+    key: string;
+    title: string;
+    value: React.ReactNode;
+    subtitle: string;
+    meta?: string;
+    spark?: number[];
+    progress?: number;
+    progressLabel?: string;
+    tone: KpiTone;
+    icon: typeof UserRound;
+    to: string;
+    badge?: KpiBadge | null;
+    trendIcon?: 'up' | 'down' | 'activity' | 'none';
+  }[] = [
     {
       key: 'patients',
       title: "Today's Patients",
       value: fmtNumber(k.todayPatients ?? k.todayAppointments),
-      trend: `${fmtNumber(k.totalPatients)} total registered`,
+      subtitle: `${fmtNumber(k.totalPatients)} total registered`,
+      meta: `${fmtNumber(k.activeAdmissions)} currently admitted`,
       spark: recentSparkPoints,
-      bg: 'bg-[#FBEBB5]',
+      tone: 'butter',
       icon: UserRound,
       to: '/patients',
-      alertBadge: null,
+      badge: null,
     },
     {
       key: 'appointments',
       title: "Today's Appointments",
       value: fmtNumber(k.todayAppointments),
-      trend: `${fmtNumber(k.totalAppointments)} all scheduled`,
-      spark: (data.flowSeries ?? []).slice(-7).map((d) => d.appointments + 1),
-      bg: 'bg-[#CFE5F8]',
+      subtitle: `${fmtNumber(k.totalAppointments)} total scheduled`,
+      meta: `${fmtNumber(k.availableDoctors ?? k.activeStaff)} doctors available`,
+      spark: (data.flowSeries ?? []).slice(-7).map((d) => d.appointments),
+      tone: 'sky',
       icon: CalendarCheck,
       to: '/appointments',
-      alertBadge: null,
+      badge: null,
     },
     {
       key: 'beds',
-      title: 'Free Beds',
-      value: fmtNumber(freeBeds),
-      trend: `${totalBeds - freeBeds} of ${totalBeds} beds occupied`,
-      spark: [8, 7, 8, 6, 7, 7, freeBeds || 1],
-      bg: 'bg-[#CDEFE8]',
+      title: 'Available Beds',
+      value: `${fmtNumber(freeBeds)} / ${fmtNumber(totalBeds)}`,
+      subtitle: `${occBeds} occupied · ${occPct}% utilization`,
+      progress: occPct,
+      progressLabel: `${occPct}% occupied`,
+      tone: 'aqua',
       icon: BedDouble,
       to: '/wards',
-      alertBadge: null,
+      badge: occPct >= 90 ? { tone: 'warning', label: 'Near Full' } : null,
+      trendIcon: 'activity',
     },
     {
       key: 'icu',
       title: 'ICU Occupancy',
       value: `${icuPct}%`,
-      trend: `${icuOcc}/${icuTot} ICU beds in use`,
-      spark: [60, 80, 80, 100, 80, 100, icuPct || 20],
-      bg: 'bg-[#E3F1BC]',
+      subtitle: `${icuOcc} of ${icuTot} ICU beds in use`,
+      progress: icuPct,
+      progressLabel: `${Math.max(0, icuTot - icuOcc)} ICU free`,
+      tone: 'lime',
       icon: HeartPulse,
       to: '/icu',
-      alertBadge:
+      badge:
         icuPct >= 85
-          ? { tone: 'critical' as const, label: 'High Load' }
-          : null,
+          ? { tone: 'critical', label: 'High Load' }
+          : { tone: 'ok', label: 'Stable' },
+      trendIcon: 'activity',
     },
     {
       key: 'emergency',
       title: 'Emergency Cases',
       value: fmtNumber(k.activeEmergency),
-      trend: `${k.erCritical ?? 0} high-acuity (Red/Orange)`,
-      spark: (data.flowSeries ?? []).slice(-7).map((d) => d.emergency + 1),
-      bg: 'bg-[#FBEBB5]',
+      subtitle: `${k.erCritical ?? 0} high-acuity (Red/Orange)`,
+      meta: `${Math.max(0, k.activeEmergency - (k.erCritical ?? 0))} standard priority`,
+      spark: (data.flowSeries ?? []).slice(-7).map((d) => d.emergency),
+      tone: 'butter',
       icon: Siren,
       to: '/emergency',
-      alertBadge:
+      badge:
         (k.erCritical ?? 0) > 0
-          ? { tone: 'critical' as const, label: 'Critical ER' }
+          ? { tone: 'critical', label: 'Critical ER' }
           : k.activeEmergency > 0
-            ? { tone: 'warning' as const, label: 'Active Queue' }
-            : null,
+            ? { tone: 'warning', label: 'Active Queue' }
+            : { tone: 'ok', label: 'Clear' },
     },
     {
       key: 'adm-dis',
       title: 'Admissions & Discharges',
       value: `${k.admissionsToday ?? 0} / ${k.dischargesToday ?? 0}`,
-      trend: `${fmtNumber(k.activeAdmissions)} active inpatients`,
-      spark: (data.flowSeries ?? []).slice(-7).map((d) => d.admissions + 1),
-      bg: 'bg-[#CFE5F8]',
+      subtitle: `${fmtNumber(k.activeAdmissions)} active inpatients`,
+      meta: 'In / Out today',
+      spark: (data.flowSeries ?? []).slice(-7).map((d) => d.admissions),
+      tone: 'sky',
       icon: Activity,
       to: '/admissions',
-      alertBadge: null,
+      badge: null,
     },
     {
       key: 'reports',
-      title: 'Pending Lab & Radiology',
+      title: 'Pending Diagnostics',
       value: fmtNumber(pendingReports),
-      trend: `${k.pendingLabs} lab · ${k.pendingRadiology ?? 0} radiology`,
-      spark: [5, 7, 6, 8, 6, 5, pendingReports || 1],
-      bg: 'bg-[#CDEFE8]',
+      subtitle: `${k.pendingLabs} lab · ${k.pendingRadiology ?? 0} radiology`,
+      meta: 'Awaiting result sign-off',
+      spark: [5, 7, 6, 8, 6, 5, pendingReports],
+      tone: 'aqua',
       icon: FlaskConical,
       to: '/lab',
-      alertBadge:
-        pendingReports > 6
-          ? { tone: 'warning' as const, label: 'Backlog' }
-          : null,
+      badge: pendingReports > 6 ? { tone: 'warning', label: 'Backlog' } : null,
+      trendIcon: 'activity',
     },
     canViewRevenue
       ? {
           key: 'revenue',
-          title: "Today's Revenue",
+          title: "Today's Net Revenue",
           value: fmtCurrency(k.todayRevenue ?? 0),
-          trend: `All-time net ${fmtCurrency(k.totalRevenue)}`,
+          subtitle: `All-time net ${fmtCurrency(k.totalRevenue)}`,
+          meta:
+            refundedAmt > 0
+              ? `Gross ${fmtCurrency(grossRev, 0)} · -${fmtCurrency(refundedAmt, 0)} ref.`
+              : `Gross ${fmtCurrency(grossRev, 0)}`,
           spark: [42, 48, 51, 56, 61, 64, Math.max(10, Math.round((k.todayRevenue ?? 0) / 100))],
-          bg: 'bg-[#E3F1BC]',
+          tone: 'lime',
           icon: Banknote,
           to: '/billing',
-          alertBadge: null,
+          badge: null,
         }
       : {
           key: 'doctors',
           title: 'Available Doctors',
           value: fmtNumber(k.availableDoctors ?? k.activeStaff),
-          trend: `${fmtNumber(k.activeStaff)} total active staff`,
+          subtitle: `${fmtNumber(k.activeStaff)} total active staff`,
           spark: [6, 7, 7, 8, 8, 8, k.availableDoctors ?? 8],
-          bg: 'bg-[#E3F1BC]',
+          tone: 'lime',
           icon: Stethoscope,
           to: '/doctors',
-          alertBadge: null,
+          badge: null,
         },
   ];
 
@@ -459,56 +457,23 @@ export function DashboardPage() {
 
       {/* Eight Clickable Pastel KPI Tiles (2 rows of 4) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {kpiTiles.map((tile) => {
-          const Icon = tile.icon;
-          return (
-            <button
-              key={tile.key}
-              type="button"
-              onClick={() => navigate(tile.to)}
-              className={`group text-left rounded-[20px] ${tile.bg} text-[#232A3F] p-5 transition-transform duration-150 hover:-translate-y-0.5 shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#232A3F]`}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-[#232A3F]/75 truncate">
-                    {tile.title}
-                  </p>
-                </div>
-                <span className="h-9 w-9 rounded-full bg-[#232A3F]/10 text-[#232A3F] flex items-center justify-center shrink-0">
-                  <Icon className="h-5 w-5" />
-                </span>
-              </div>
-
-              <div className="mt-3 flex items-end justify-between gap-2">
-                <p className="text-2xl sm:text-3xl font-bold tracking-tight tabular-nums leading-none">
-                  {tile.value}
-                </p>
-                <Sparkline data={tile.spark} stroke="#232A3F" />
-              </div>
-
-              <div className="mt-3 flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-[#232A3F]/75 truncate tabular-nums">
-                  <TrendingUp className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">{tile.trend}</span>
-                </span>
-                {tile.alertBadge ? (
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold shrink-0 ${
-                      tile.alertBadge.tone === 'critical'
-                        ? 'bg-rose-600 text-white'
-                        : 'bg-amber-600 text-white'
-                    }`}
-                  >
-                    <AlertTriangle className="h-3 w-3" />
-                    {tile.alertBadge.label}
-                  </span>
-                ) : (
-                  <ArrowUpRight className="h-4 w-4 opacity-50 group-hover:opacity-100 transition-opacity shrink-0" />
-                )}
-              </div>
-            </button>
-          );
-        })}
+        {kpiTiles.map((tile) => (
+          <KpiCard
+            key={tile.key}
+            title={tile.title}
+            value={tile.value}
+            icon={tile.icon}
+            tone={tile.tone}
+            subtitle={tile.subtitle}
+            meta={tile.meta}
+            sparkData={tile.spark}
+            progress={tile.progress}
+            progressLabel={tile.progressLabel}
+            badge={tile.badge}
+            trendIcon={tile.trendIcon}
+            onClick={() => navigate(tile.to)}
+          />
+        ))}
       </div>
 
       {/* Main Split Grid: Left Two-Thirds + Right One-Third */}

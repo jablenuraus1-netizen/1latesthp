@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   CalendarClock,
+  CheckCircle2,
   Download,
   FileCheck2,
   FileText,
@@ -10,7 +12,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { downloadCsvFile, fmtDateOnly, fmtEnum } from '../../lib/utils';
 
@@ -182,8 +185,8 @@ export function StatutoryPage() {
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Statutory &amp; Regulatory Reporting</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold tracking-tight text-[#232A3F] dark:text-[#EEF0F6]">Statutory &amp; Regulatory Reporting</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Regulatory filing calendar covering vital events, notifiable diseases, biomedical waste, controlled drugs, and radiation safety returns.
           </p>
         </div>
@@ -207,44 +210,68 @@ export function StatutoryPage() {
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Filings in Scope</p>
-          <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100 mt-1">{summary.total ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5">{periodFilter === 'ALL' ? 'Across all periods' : periodFilter}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Acknowledged</p>
-          <p className="text-2xl font-bold tabular-nums text-emerald-600 mt-1">{summary.acknowledged ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5 tabular-nums">{summary.submitted ?? 0} awaiting ack.</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Drafts Pending</p>
-          <p className="text-2xl font-bold tabular-nums text-amber-600 mt-1">{summary.drafts ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5 tabular-nums">{summary.dueNext14Days ?? 0} due within 14 days</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Overdue Filings</p>
-          <p className={`text-2xl font-bold tabular-nums mt-1 ${(summary.overdue ?? 0) > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-            {summary.overdue ?? 0}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5">Immediate submission needed</p>
-        </Card>
-        <Card className="p-4 col-span-2 lg:col-span-1">
-          <p className="text-xs font-medium text-slate-500">Submission Rate</p>
-          <p className="text-2xl font-bold tabular-nums text-indigo-600 mt-1">{summary.onTimeRate ?? 100}%</p>
-          <p className="text-xs text-slate-500 mt-0.5">Submitted or acknowledged</p>
-        </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+        <KpiCard
+          title="Filings in Scope"
+          value={summary.total ?? 0}
+          icon={FileText}
+          tone="sky"
+          loading={isLoading}
+          subtitle={periodFilter === 'ALL' ? 'Across all periods' : periodFilter}
+          trendIcon="none"
+          onClick={() => setStatusFilter('ALL')}
+        />
+        <KpiCard
+          title="Acknowledged"
+          value={summary.acknowledged ?? 0}
+          icon={CheckCircle2}
+          tone="lime"
+          loading={isLoading}
+          subtitle={`${summary.submitted ?? 0} awaiting ack.`}
+          trendIcon="none"
+          onClick={() => setStatusFilter('ACKNOWLEDGED')}
+        />
+        <KpiCard
+          title="Drafts Pending"
+          value={summary.drafts ?? 0}
+          icon={CalendarClock}
+          tone="butter"
+          loading={isLoading}
+          subtitle={`${summary.dueNext14Days ?? 0} due within 14 days`}
+          trendIcon="none"
+          onClick={() => setStatusFilter('DRAFT')}
+        />
+        <KpiCard
+          title="Overdue Filings"
+          value={summary.overdue ?? 0}
+          icon={AlertTriangle}
+          tone="aqua"
+          loading={isLoading}
+          subtitle="Immediate submission needed"
+          badge={(summary.overdue ?? 0) > 0 ? { tone: 'critical', label: 'Overdue' } : { tone: 'ok', label: 'On Time' }}
+          trendIcon="none"
+          onClick={() => setStatusFilter('OVERDUE')}
+        />
+        <KpiCard
+          title="Submission Rate"
+          value={`${summary.onTimeRate ?? 100}%`}
+          icon={FileCheck2}
+          tone="sky"
+          loading={isLoading}
+          subtitle="Submitted or acknowledged"
+          progress={Number(summary.onTimeRate ?? 100)}
+          trendIcon="up"
+        />
       </div>
 
       {/* Tabs & Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800/80">
+        <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#F6F3EC] dark:bg-[#141824] border border-[#232A3F]/8 dark:border-[#EEF0F6]/8">
           <button
             type="button"
             onClick={() => setTab('filings')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap shrink-0 ${
-              tab === 'filings' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-400'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-full transition whitespace-nowrap shrink-0 ${
+              tab === 'filings' ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm' : 'text-slate-600 dark:text-slate-400'
             }`}
           >
             Filing Registry ({filteredFilings.length})
@@ -252,8 +279,8 @@ export function StatutoryPage() {
           <button
             type="button"
             onClick={() => setTab('calendar')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap shrink-0 ${
-              tab === 'calendar' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-400'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-full transition whitespace-nowrap shrink-0 ${
+              tab === 'calendar' ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm' : 'text-slate-600 dark:text-slate-400'
             }`}
           >
             Filing Calendar ({filteredCalendar.length})
@@ -291,12 +318,12 @@ export function StatutoryPage() {
           <Button variant="secondary" onClick={() => refetch()}>Retry</Button>
         </Card>
       ) : isLoading ? (
-        <Card className="p-10 text-center text-sm text-slate-500">Loading statutory reporting calendar...</Card>
+        <Card className="overflow-hidden"><TableSkeleton rows={5} cols={5} /></Card>
       ) : tab === 'filings' ? (
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-xs table-auto">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-[10px] text-slate-500 uppercase">
+              <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-[10px] text-slate-500 uppercase">
                 <tr>
                   <th className="px-2.5 py-2.5 text-left font-medium">Filing &amp; Authority</th>
                   <th className="px-2 py-2.5 text-left font-medium">Category</th>
@@ -307,7 +334,7 @@ export function StatutoryPage() {
                   <th className="px-2.5 py-2.5 text-right font-medium">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                 {filteredFilings.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
@@ -315,12 +342,12 @@ export function StatutoryPage() {
                     </td>
                   </tr>
                 ) : filteredFilings.map((f) => (
-                  <tr key={f.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                  <tr key={f.id} className="hover:bg-[#F6F3EC]/50 dark:hover:bg-[#252D42]/50">
                     <td className="px-2.5 py-2.5 max-w-[205px]">
                       <div className="flex items-start gap-1.5">
                         <FileText className="h-3.5 w-3.5 text-slate-400 mt-0.5 shrink-0" />
                         <div className="min-w-0">
-                          <p className="font-medium text-slate-900 dark:text-slate-100 leading-snug">{f.title}</p>
+                          <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6] leading-snug">{f.title}</p>
                           <p className="text-[11px] text-slate-500">{f.authority}</p>
                         </div>
                       </div>
@@ -394,10 +421,10 @@ export function StatutoryPage() {
                     <span className="text-xs font-medium text-slate-500 tabular-nums">{item.period} · {item.frequency}</span>
                     <Badge tone={STATUS_TONE[item.status] ?? 'neutral'}>{fmtEnum(item.status)}</Badge>
                   </div>
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 mt-1.5">{item.title}</h3>
+                  <h3 className="text-sm font-semibold text-[#232A3F] dark:text-[#EEF0F6] mt-1.5">{item.title}</h3>
                   <p className="text-xs text-slate-500 mt-0.5">{item.authority}</p>
                 </div>
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                <div className="pt-3 border-t border-[#232A3F]/8 dark:border-[#EEF0F6]/8 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 text-xs tabular-nums">
                     <CalendarClock className={`h-3.5 w-3.5 ${item.status === 'OVERDUE' ? 'text-rose-600' : 'text-slate-400'}`} />
                     <span className={item.status === 'OVERDUE' ? 'text-rose-600 font-semibold' : 'text-slate-700 dark:text-slate-300'}>
@@ -425,9 +452,9 @@ export function StatutoryPage() {
       {previewFiling && (
         <QuickModal title={`Filing Summary — ${previewFiling.filingCode}`} onClose={() => setPreviewFiling(null)} size="lg">
           <div className="space-y-4 text-sm">
-            <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+            <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10">
               <div>
-                <h3 className="font-semibold text-slate-900 dark:text-slate-100">{previewFiling.title}</h3>
+                <h3 className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">{previewFiling.title}</h3>
                 <p className="text-xs text-slate-500 mt-0.5">{previewFiling.authority} · {previewFiling.category}</p>
               </div>
               <Badge tone={STATUS_TONE[previewFiling.status] ?? 'neutral'}>{fmtEnum(previewFiling.status)}</Badge>
@@ -436,39 +463,39 @@ export function StatutoryPage() {
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
               <div>
                 <p className="text-slate-500">Reporting Period</p>
-                <p className="font-medium tabular-nums text-slate-900 dark:text-slate-100 mt-0.5">{previewFiling.period} ({previewFiling.frequency})</p>
+                <p className="font-medium tabular-nums text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">{previewFiling.period} ({previewFiling.frequency})</p>
               </div>
               <div>
                 <p className="text-slate-500">Due Date</p>
-                <p className="font-medium tabular-nums text-slate-900 dark:text-slate-100 mt-0.5">{fmtDateOnly(previewFiling.dueDate)}</p>
+                <p className="font-medium tabular-nums text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">{fmtDateOnly(previewFiling.dueDate)}</p>
               </div>
               <div>
                 <p className="text-slate-500">Prepared By</p>
-                <p className="font-medium text-slate-900 dark:text-slate-100 mt-0.5">{previewFiling.preparedBy}</p>
+                <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">{previewFiling.preparedBy}</p>
               </div>
               <div>
                 <p className="text-slate-500">Submitted On</p>
-                <p className="font-medium tabular-nums text-slate-900 dark:text-slate-100 mt-0.5">
+                <p className="font-medium tabular-nums text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">
                   {previewFiling.submittedAt ? fmtDateOnly(previewFiling.submittedAt) : 'Not submitted'}
                 </p>
               </div>
               <div>
                 <p className="text-slate-500">Acknowledgment Ref</p>
-                <p className="font-medium tabular-nums text-slate-900 dark:text-slate-100 mt-0.5">{previewFiling.ackNumber ?? 'Pending'}</p>
+                <p className="font-medium tabular-nums text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">{previewFiling.ackNumber ?? 'Pending'}</p>
               </div>
               <div>
                 <p className="text-slate-500">Records Included</p>
-                <p className="font-medium tabular-nums text-slate-900 dark:text-slate-100 mt-0.5">{previewFiling.recordCount}</p>
+                <p className="font-medium tabular-nums text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">{previewFiling.recordCount}</p>
               </div>
             </div>
 
-            <div className="pt-3 border-t border-slate-200 dark:border-slate-800">
+            <div className="pt-3 border-t border-[#232A3F]/10 dark:border-[#EEF0F6]/10">
               <p className="text-xs font-medium text-slate-500 mb-2">Included Statutory Metrics</p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {(previewFiling.keyMetrics ?? []).map((m: any) => (
-                  <div key={m.label} className="rounded-lg bg-slate-50 dark:bg-slate-800/50 px-3 py-2.5">
+                  <div key={m.label} className="rounded-lg bg-[#F6F3EC]/70 dark:bg-[#141824]/70 px-3 py-2.5">
                     <p className="text-[11px] text-slate-500">{m.label}</p>
-                    <p className="text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100 mt-0.5">{m.value}</p>
+                    <p className="text-sm font-semibold tabular-nums text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">{m.value}</p>
                   </div>
                 ))}
               </div>
@@ -481,7 +508,7 @@ export function StatutoryPage() {
               </div>
             )}
 
-            <div className="flex flex-wrap justify-between items-center gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+            <div className="flex flex-wrap justify-between items-center gap-2 pt-3 border-t border-[#232A3F]/10 dark:border-[#EEF0F6]/10">
               <Button variant="secondary" onClick={() => handleExportSingle(previewFiling)} className="whitespace-nowrap shrink-0">
                 <Download className="h-4 w-4" /> Export Summary CSV
               </Button>

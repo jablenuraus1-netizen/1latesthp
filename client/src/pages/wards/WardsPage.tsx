@@ -5,14 +5,18 @@ import { toast } from 'sonner';
 import {
   ArrowRightLeft,
   BedDouble,
+  CheckCircle2,
   Edit2,
   Plus,
   Search,
+  Sparkles,
   Trash2,
+  TrendingUp,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
-import { fmtCurrency, fmtEnum, sortByNameAsc } from '../../lib/utils';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { fmtCurrency, fmtEnum, fmtPlural, sortByNameAsc } from '../../lib/utils';
+import { Badge, Button, Card, CardGridSkeleton, Input, Select } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
@@ -68,8 +72,11 @@ export function WardsPage() {
     const occupied = allBeds.filter((b) => b.status === 'OCCUPIED').length;
     const available = allBeds.filter((b) => b.status === 'AVAILABLE').length;
     const cleaning = allBeds.filter((b) => b.status === 'CLEANING').length;
+    const reserved = allBeds.filter((b) => b.status === 'RESERVED').length;
+    const maintenance = allBeds.filter((b) => b.status === 'MAINTENANCE').length;
     const rate = total > 0 ? Math.round((occupied / total) * 100) : 0;
-    return { total, occupied, available, cleaning, rate };
+    const availPct = total > 0 ? Math.round((available / total) * 100) : 0;
+    return { total, occupied, available, cleaning, reserved, maintenance, rate, availPct };
   }, [allBeds]);
 
   const filteredWards = useMemo(() => {
@@ -193,7 +200,7 @@ export function WardsPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Wards &amp; Beds</h1>
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Wards &amp; Beds</h1>
           <p className="text-sm text-slate-500">
             Manage wards, beds, patient occupancy, real-time status updates, and bed transfers.
           </p>
@@ -205,12 +212,63 @@ export function WardsPage() {
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Card className="p-4"><p className="text-xs uppercase font-medium text-slate-500">Total Beds</p><p className="text-2xl font-bold mt-1">{kpis.total}</p></Card>
-        <Card className="p-4"><p className="text-xs uppercase font-medium text-slate-500">Occupied</p><p className="text-2xl font-bold text-rose-700 mt-1">{kpis.occupied}</p></Card>
-        <Card className="p-4"><p className="text-xs uppercase font-medium text-slate-500">Available</p><p className="text-2xl font-bold text-emerald-700 mt-1">{kpis.available}</p></Card>
-        <Card className="p-4"><p className="text-xs uppercase font-medium text-slate-500">Cleaning</p><p className="text-2xl font-bold text-amber-700 mt-1">{kpis.cleaning}</p></Card>
-        <Card className="p-4"><p className="text-xs uppercase font-medium text-slate-500">Occupancy Rate</p><p className="text-2xl font-bold text-blue-700 mt-1">{kpis.rate}%</p></Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+        <KpiCard
+          title="Total Beds"
+          value={kpis.total}
+          icon={BedDouble}
+          tone="sky"
+          loading={isLoading}
+          subtitle={`Across ${fmtPlural(wards.length, 'ward', 'wards')}`}
+          meta={kpis.reserved > 0 || kpis.maintenance > 0 ? `${kpis.reserved} reserved · ${kpis.maintenance} maintenance` : undefined}
+          trendIcon="none"
+          onClick={() => setStatusFilter('')}
+        />
+        <KpiCard
+          title="Occupied"
+          value={kpis.occupied}
+          icon={BedDouble}
+          tone="butter"
+          loading={isLoading}
+          subtitle={`${kpis.rate}% of bed capacity`}
+          progress={kpis.rate}
+          badge={kpis.rate >= 90 ? { tone: 'critical', label: 'Near Full' } : kpis.rate >= 75 ? { tone: 'warning', label: 'High Load' } : undefined}
+          trendIcon="activity"
+          onClick={() => setStatusFilter('OCCUPIED')}
+        />
+        <KpiCard
+          title="Available"
+          value={kpis.available}
+          icon={CheckCircle2}
+          tone="lime"
+          loading={isLoading}
+          subtitle="Ready for admission"
+          progress={kpis.availPct}
+          badge={kpis.available > 0 ? { tone: 'ok', label: 'Open' } : { tone: 'critical', label: 'No Beds' }}
+          trendIcon="none"
+          onClick={() => setStatusFilter('AVAILABLE')}
+        />
+        <KpiCard
+          title="Cleaning"
+          value={kpis.cleaning}
+          icon={Sparkles}
+          tone="aqua"
+          loading={isLoading}
+          subtitle="Housekeeping turnover"
+          badge={kpis.cleaning > 0 ? { tone: 'warning', label: 'Turnover' } : undefined}
+          trendIcon="none"
+          onClick={() => setStatusFilter('CLEANING')}
+        />
+        <KpiCard
+          title="Occupancy Rate"
+          value={`${kpis.rate}%`}
+          icon={TrendingUp}
+          tone="sky"
+          loading={isLoading}
+          subtitle={`${kpis.occupied} of ${kpis.total} beds filled`}
+          progress={kpis.rate}
+          trendIcon="up"
+        />
       </div>
 
       {/* Filters & Color Legend */}
@@ -251,7 +309,7 @@ export function WardsPage() {
       </Card>
 
       {isLoading ? (
-        <Card className="p-6 text-sm text-slate-500">Loading wards...</Card>
+        <CardGridSkeleton count={4} />
       ) : filteredWards.length === 0 ? (
         <Card className="p-6 text-sm text-slate-400 text-center">No wards or beds match your current filters.</Card>
       ) : (
@@ -260,7 +318,7 @@ export function WardsPage() {
             <Card key={w.id} className="p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-lg font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                  <h2 className="text-lg font-semibold text-[#232A3F] dark:text-[#EEF0F6] flex items-center gap-2">
                     <BedDouble className="h-5 w-5 text-emerald-600" />
                     {w.name}
                   </h2>
@@ -306,7 +364,7 @@ export function WardsPage() {
                   return (
                     <div key={b.id} className={`border rounded-lg p-2.5 space-y-2 ${cfg.card}`}>
                       <div className="flex items-center justify-between gap-1">
-                        <span className="font-mono text-xs font-bold text-slate-900 dark:text-white">{b.bedNumber}</span>
+                        <span className="font-mono text-xs font-bold text-[#232A3F] dark:text-[#EEF0F6]">{b.bedNumber}</span>
                         <Badge tone={cfg.tone}>{fmtEnum(b.status)}</Badge>
                       </div>
 
@@ -315,7 +373,7 @@ export function WardsPage() {
                           <button
                             type="button"
                             onClick={() => navigate(`/admissions?admissionId=${adm.id}`)}
-                            className="font-semibold text-slate-900 dark:text-white hover:text-emerald-700 hover:underline text-left block truncate w-full"
+                            className="font-semibold text-[#232A3F] dark:text-[#EEF0F6] hover:text-emerald-700 hover:underline text-left block truncate w-full"
                           >
                             {pt.firstName} {pt.lastName}
                           </button>
@@ -337,7 +395,7 @@ export function WardsPage() {
                         <select
                           value={b.status}
                           onChange={(e) => bedMut.mutate({ id: b.id, status: e.target.value })}
-                          className="flex-1 text-xs border border-slate-200 dark:border-slate-700 rounded px-1.5 py-1 bg-white dark:bg-slate-900"
+                          className="flex-1 text-xs border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 rounded px-1.5 py-1 bg-[#FFFFFF] dark:bg-[#1D2334]"
                         >
                           {sortByNameAsc(Object.keys(BED_STATUS_STYLE), fmtEnum).map((st) => (
                             <option key={st} value={st}>{fmtEnum(st)}</option>

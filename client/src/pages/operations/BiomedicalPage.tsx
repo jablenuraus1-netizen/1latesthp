@@ -17,7 +17,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 import { Avatar } from '../../components/ui/Avatar';
@@ -390,8 +391,8 @@ export function BiomedicalPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Biomedical Assets</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Biomedical Assets</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Clinical equipment inventory, calibration &amp; PM compliance schedules, warranty tracking, repair work orders, downtime KPIs, and QR asset labels.
           </p>
         </div>
@@ -401,41 +402,50 @@ export function BiomedicalPage() {
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-slate-500">Clinical Fleet</p>
-            <Activity className="h-4 w-4 text-emerald-600" />
-          </div>
-          <p className="text-2xl font-bold mt-1">{assets.length}</p>
-          <p className="text-[11px] text-slate-500">{assets.filter((a) => a.riskClass === 'HIGH').length} High-Risk life support</p>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-emerald-600">Operational Readiness</p>
-            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-          </div>
-          <p className="text-2xl font-bold text-emerald-600 mt-1">
-            {assets.length ? Math.round((operationalCount / assets.length) * 100) : 0}%
-          </p>
-          <p className="text-[11px] text-slate-500">{operationalCount} of {assets.length} operational</p>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-amber-600">Calibration &amp; PM Alerts</p>
-            <AlertTriangle className="h-4 w-4 text-rose-600" />
-          </div>
-          <p className="text-2xl font-bold text-amber-600 mt-1">{dueAlertsCount}</p>
-          <p className="text-[11px] text-rose-600 font-medium">{overdueCount} overdue now</p>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-rose-600">Cumulative Downtime</p>
-            <Clock className="h-4 w-4 text-rose-600" />
-          </div>
-          <p className="text-2xl font-bold text-rose-600 mt-1">{totalDowntime}h</p>
-          <p className="text-[11px] text-slate-500">{openWoCount} open repair work order{openWoCount === 1 ? '' : 's'}</p>
-        </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          title="Clinical Fleet"
+          value={assets.length}
+          icon={Activity}
+          tone="sky"
+          subtitle={`${assets.filter((a) => a.riskClass === 'HIGH').length} High-Risk life support`}
+          onClick={() => { setStatusFilter('ALL'); setRiskFilter('ALL'); setDueFilter('ALL'); setPage(1); }}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Operational Readiness"
+          value={`${assets.length ? Math.round((operationalCount / assets.length) * 100) : 0}%`}
+          icon={CheckCircle2}
+          tone="aqua"
+          subtitle={`${operationalCount} of ${assets.length} operational`}
+          progress={assets.length ? Math.round((operationalCount / assets.length) * 100) : 0}
+          onClick={() => { setStatusFilter('OPERATIONAL'); setPage(1); }}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Calibration & PM Alerts"
+          value={dueAlertsCount}
+          icon={AlertTriangle}
+          tone="butter"
+          subtitle={`${overdueCount} overdue now`}
+          badge={
+            overdueCount > 0
+              ? { tone: 'critical', label: `${overdueCount} overdue` }
+              : dueAlertsCount > 0
+                ? { tone: 'warning', label: 'Due soon' }
+                : { tone: 'ok', label: 'Compliant' }
+          }
+          onClick={() => { setDueFilter(dueFilter === 'OVERDUE' ? 'ALL' : 'OVERDUE'); setPage(1); }}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Cumulative Downtime"
+          value={`${totalDowntime}h`}
+          icon={Clock}
+          tone="lime"
+          subtitle={`${openWoCount} open repair work ${openWoCount === 1 ? 'order' : 'orders'}`}
+          loading={isLoading}
+        />
       </div>
 
       {/* Filter Bar */}
@@ -477,12 +487,12 @@ export function BiomedicalPage() {
       {/* Asset Table */}
       <Card className="overflow-x-auto">
         {isLoading ? (
-          <p className="p-6 text-sm text-slate-500">Loading biomedical asset register...</p>
+          <TableSkeleton rows={5} cols={5} />
         ) : (
           <>
             <table className="w-full text-xs text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase text-slate-500 bg-slate-50 dark:bg-slate-800/50">
+                <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-[10px] uppercase text-slate-500 bg-[#F6F3EC]/70 dark:bg-[#141824]/70">
                   <th className="px-2 py-2 cursor-pointer select-none" onClick={() => toggleSort('name')}>
                     <span className="inline-flex items-center gap-1">Equipment <ArrowUpDown className="h-3 w-3" /></span>
                   </th>
@@ -504,7 +514,7 @@ export function BiomedicalPage() {
                 {paged.map((a) => {
                   const woCount = (a.workOrders ?? []).length;
                   return (
-                  <tr key={a.id} className="border-b border-slate-100 dark:border-slate-800/60 align-top hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                  <tr key={a.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60 align-top hover:bg-[#F6F3EC]/50 dark:hover:bg-[#252D42]/50">
                     <td className="px-2 py-2 max-w-[175px]">
                       <div className="flex items-start gap-2">
                         {a.photoUrl ? (
@@ -520,7 +530,7 @@ export function BiomedicalPage() {
                           <Avatar src={null} name={a.name} size="sm" shape="rounded" />
                         )}
                         <div className="min-w-0">
-                          <div className="font-semibold text-slate-900 dark:text-slate-100 leading-snug line-clamp-2">{a.name}</div>
+                          <div className="font-semibold text-[#232A3F] dark:text-[#EEF0F6] leading-snug line-clamp-2">{a.name}</div>
                           <div className="text-[11px] text-slate-500 truncate">{a.manufacturer} · {a.model}</div>
                         </div>
                       </div>
@@ -584,7 +594,7 @@ export function BiomedicalPage() {
             </table>
 
             {/* Pagination */}
-            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-t border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs text-slate-500">
               <span>
                 Showing {filtered.length === 0 ? 0 : (page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, filtered.length)} of {filtered.length} assets
               </span>
@@ -699,7 +709,7 @@ export function BiomedicalPage() {
               onChange={(url) => setForm((f) => ({ ...f, photoUrl: url ?? '' }))}
             />
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+            <div className="flex justify-end gap-2 pt-3 border-t border-[#232A3F]/10 dark:border-[#EEF0F6]/10">
               <Button type="button" variant="secondary" onClick={() => setAssetModalOpen(false)}>Cancel</Button>
               <Button type="submit" disabled={saveAssetMut.isPending}>
                 {saveAssetMut.isPending ? 'Saving...' : editingAsset ? 'Save Asset Changes' : 'Create Biomedical Asset'}
@@ -717,9 +727,9 @@ export function BiomedicalPage() {
           size="lg"
         >
           <div className="space-y-4">
-            <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="rounded-lg bg-[#F6F3EC]/70 dark:bg-[#141824]/70 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div>
-                <div className="font-semibold text-slate-900 dark:text-slate-100">{woAsset.name}</div>
+                <div className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">{woAsset.name}</div>
                 <div className="text-slate-500">{woAsset.department} · {woAsset.location} · SN: {woAsset.serialNumber}</div>
               </div>
               <div className="flex items-center gap-2">
@@ -734,7 +744,7 @@ export function BiomedicalPage() {
                 <p className="text-xs text-slate-500 py-3 text-center">No repair or PM work orders logged yet for this asset.</p>
               ) : (
                 (woAsset.workOrders ?? []).map((w: any) => (
-                  <div key={w.id} className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 text-xs space-y-1.5">
+                  <div key={w.id} className="rounded-2xl border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 p-3 text-xs space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">{w.woNumber}</span>
@@ -767,7 +777,7 @@ export function BiomedicalPage() {
 
             {/* Log New Work Order */}
             <form
-              className="border-t border-slate-200 dark:border-slate-800 pt-3 space-y-2.5"
+              className="border-t border-[#232A3F]/10 dark:border-[#EEF0F6]/10 pt-3 space-y-2.5"
               onSubmit={(e) => { e.preventDefault(); createWoMut.mutate(); }}
             >
               <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Log New Work Order</div>
@@ -865,15 +875,15 @@ export function BiomedicalPage() {
           onClick={() => setPhotoPreview(null)}
         >
           <div
-            className="relative max-w-2xl w-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 p-4 shadow-2xl"
+            className="relative max-w-2xl w-full bg-[#FFFFFF] dark:bg-[#1D2334] rounded-xl border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 p-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-200 dark:border-slate-800">
-              <h3 className="font-semibold text-slate-900 dark:text-white truncate">{photoPreview.title}</h3>
+            <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10">
+              <h3 className="font-semibold text-[#232A3F] dark:text-[#EEF0F6] truncate">{photoPreview.title}</h3>
               <button
                 type="button"
                 onClick={() => setPhotoPreview(null)}
-                className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="p-1 rounded-lg text-slate-500 hover:bg-[#F6F3EC] dark:hover:bg-[#252D42]"
               >
                 <X className="w-4 h-4" />
               </button>

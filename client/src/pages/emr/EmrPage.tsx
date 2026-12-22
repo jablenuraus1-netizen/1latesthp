@@ -4,12 +4,14 @@ import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
   Activity,
+  ClipboardList,
   Edit2,
   Eye,
   FileText,
   FlaskConical,
   HeartPulse,
   Plus,
+  Receipt,
   Scan,
   Shield,
   Syringe,
@@ -24,9 +26,11 @@ import {
   fmtDateTime,
   fmtDoctorName,
   fmtEnum,
+  fmtPlural,
   sortByNameAsc,
 } from '../../lib/utils';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, ListSkeleton, Select } from '../../components/ui/Primitives';
+import { KpiCard, buildSeriesFromDates } from '../../components/ui/KpiCard';
 import { QuickModal, downloadAuthFile } from '../../components/ui/QuickModal';
 import { Avatar } from '../../components/ui/Avatar';
 import { PhotoUploader } from '../../components/ui/PhotoUploader';
@@ -352,7 +356,7 @@ export function EmrPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Patient History &amp; EMR</h1>
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Patient History &amp; EMR</h1>
           <p className="text-sm text-slate-500">
             Longitudinal chart with SOAP notes, vitals, labs, imaging, documents, discharge summaries, and immunizations.
           </p>
@@ -392,7 +396,7 @@ export function EmrPage() {
             placeholder="Search patient..."
           />
           {loadingPatients ? (
-            <p className="text-xs text-slate-400 p-2">Loading patients...</p>
+            <ListSkeleton rows={5} className="p-2" />
           ) : (
             <div className="space-y-1">
               {filteredPatients.map((p) => {
@@ -405,7 +409,7 @@ export function EmrPage() {
                     className={`w-full text-left px-3 py-2 rounded-lg text-sm transition flex items-center gap-2.5 ${
                       active
                         ? 'bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
-                        : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 border border-transparent'
+                        : 'hover:bg-[#F6F3EC] dark:hover:bg-[#252D42]/50 border border-transparent'
                     }`}
                   >
                     <Avatar src={p.photoUrl} name={`${p.firstName} ${p.lastName}`} size="sm" />
@@ -431,7 +435,7 @@ export function EmrPage() {
                 <div className="flex items-center gap-3.5 min-w-0">
                   <Avatar src={history.photoUrl} name={`${history.firstName} ${history.lastName}`} size="lg" />
                   <div className="min-w-0">
-                    <h2 className="text-xl font-bold text-slate-900 dark:text-white truncate">
+                    <h2 className="text-xl font-bold text-[#232A3F] dark:text-[#EEF0F6] truncate">
                       {history.firstName} {history.lastName}
                     </h2>
                     <p className="text-xs text-slate-500 mt-0.5">
@@ -461,16 +465,84 @@ export function EmrPage() {
                 </div>
               </Card>
 
-              <div className="flex flex-wrap gap-1.5 border-b border-slate-200 dark:border-slate-800 pb-2">
+              {/* Clinical Snapshot KPI Cards */}
+              {(() => {
+                const notes = history.medicalRecords ?? [];
+                const vitalsList = history.vitals ?? [];
+                const latestVital = vitalsList[0];
+                const labs = history.labOrders ?? [];
+                const rads = history.radiologyOrders ?? [];
+                const pendingDiag =
+                  labs.filter((l: any) => l.status !== 'COMPLETED' && l.status !== 'REPORTED').length +
+                  rads.filter((r: any) => r.status !== 'COMPLETED' && r.status !== 'REPORTED').length;
+                const rxList = history.prescriptions ?? [];
+                const invoices = history.invoices ?? [];
+                const totalDue = invoices.reduce((sum: number, inv: any) => sum + Number(inv.dueAmount ?? 0), 0);
+                const latestBp =
+                  latestVital?.systolic && latestVital?.diastolic
+                    ? `${latestVital.systolic}/${latestVital.diastolic}`
+                    : latestVital?.bloodPressure || '—';
+                const notesSpark = buildSeriesFromDates(notes, (n: any) => n.visitDate ?? n.createdAt);
+                const diagSpark = buildSeriesFromDates([...labs, ...rads], (d: any) => d.orderedAt ?? d.createdAt);
+                return (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+                    <KpiCard
+                      title="SOAP Notes"
+                      value={notes.length}
+                      icon={ClipboardList}
+                      tone="sky"
+                      subtitle={`${fmtPlural((history.appointments ?? []).length, 'appointment', 'appointments')}`}
+                      sparkData={notesSpark}
+                      trendIcon="activity"
+                      onClick={() => setTab('notes')}
+                    />
+                    <KpiCard
+                      title="Latest Vitals"
+                      value={latestBp}
+                      icon={HeartPulse}
+                      tone="aqua"
+                      meta={latestVital ? `HR ${latestVital.heartRate ?? '—'} · SpO2 ${latestVital.spo2 ?? '—'}%` : undefined}
+                      subtitle={`${fmtPlural(vitalsList.length, 'reading', 'readings')} recorded`}
+                      trendIcon="activity"
+                      onClick={() => setTab('vitals')}
+                    />
+                    <KpiCard
+                      title="Diagnostics"
+                      value={labs.length + rads.length}
+                      icon={FlaskConical}
+                      tone="butter"
+                      meta={`${labs.length} lab · ${rads.length} imaging`}
+                      subtitle={pendingDiag > 0 ? `${pendingDiag} pending review` : 'All results complete'}
+                      sparkData={diagSpark}
+                      badge={pendingDiag > 0 ? { tone: 'warning', label: `${pendingDiag} Pending` } : { tone: 'ok', label: 'Complete' }}
+                      trendIcon="none"
+                      onClick={() => setTab('labs')}
+                    />
+                    <KpiCard
+                      title="Rx & Billing"
+                      value={fmtCurrency(totalDue)}
+                      icon={Receipt}
+                      tone="lime"
+                      meta={`${rxList.length} Rx · ${invoices.length} invoices`}
+                      subtitle={totalDue > 0 ? 'Outstanding balance' : 'Account settled'}
+                      badge={totalDue > 0 ? { tone: 'warning', label: 'Due' } : { tone: 'ok', label: 'Clear' }}
+                      trendIcon="none"
+                      onClick={() => setTab('billing')}
+                    />
+                  </div>
+                );
+              })()}
+
+              <div className="flex flex-wrap gap-1.5 border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 pb-2">
                 {tabs.map(([key, label]) => (
                   <button
                     key={key}
                     type="button"
                     onClick={() => setTab(key)}
-                    className={`px-3 py-1.5 text-xs rounded-lg font-medium transition whitespace-nowrap ${
+                    className={`px-3.5 py-1.5 text-xs rounded-full font-semibold transition whitespace-nowrap ${
                       tab === key
-                        ? 'bg-emerald-600 text-white shadow-sm'
-                        : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        ? 'bg-[#7FD1C3] text-[#232A3F] shadow-sm'
+                        : 'bg-[#FFFFFF] dark:bg-[#1D2334] border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 text-[#232A3F]/75 dark:text-[#EEF0F6]/75 hover:bg-[#F6F3EC] dark:hover:bg-[#252D42]'
                     }`}
                   >
                     {label}
@@ -481,7 +553,7 @@ export function EmrPage() {
               {tab === 'overview' && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <Card className="p-4 space-y-2 text-sm">
-                    <h3 className="font-semibold text-slate-900 dark:text-white">Demographics</h3>
+                    <h3 className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Demographics</h3>
                     <p>
                       <span className="text-slate-500">DOB:</span> {fmtDateOnly(history.dateOfBirth)}
                     </p>
@@ -503,7 +575,7 @@ export function EmrPage() {
                   {/* Guardian / Next of Kin Card */}
                   <Card className="p-4 space-y-2 text-sm">
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className="font-semibold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
+                      <h3 className="font-semibold text-[#232A3F] dark:text-[#EEF0F6] inline-flex items-center gap-1.5">
                         <Shield className="h-4 w-4 text-emerald-600" />
                         Guardian / Next of Kin
                       </h3>
@@ -542,7 +614,7 @@ export function EmrPage() {
                   {/* Inline Latest Vitals */}
                   <Card className="p-4 space-y-2 text-sm">
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className="font-semibold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
+                      <h3 className="font-semibold text-[#232A3F] dark:text-[#EEF0F6] inline-flex items-center gap-1.5">
                         <HeartPulse className="h-4 w-4 text-emerald-600" />
                         Latest Vitals
                       </h3>
@@ -560,35 +632,35 @@ export function EmrPage() {
                       <div className="grid grid-cols-3 gap-2 pt-1 text-xs">
                         <div className="rounded-lg bg-slate-50 dark:bg-slate-800 p-2">
                           <p className="text-slate-500">BP</p>
-                          <p className="font-semibold text-slate-900 dark:text-white">
+                          <p className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">
                             {latestVital.bpSystolic ?? '—'}/{latestVital.bpDiastolic ?? '—'}
                           </p>
                         </div>
                         <div className="rounded-lg bg-slate-50 dark:bg-slate-800 p-2">
                           <p className="text-slate-500">Heart Rate</p>
-                          <p className="font-semibold text-slate-900 dark:text-white">
+                          <p className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">
                             {latestVital.heartRate ?? '—'} bpm
                           </p>
                         </div>
                         <div className="rounded-lg bg-slate-50 dark:bg-slate-800 p-2">
                           <p className="text-slate-500">SpO2</p>
-                          <p className="font-semibold text-slate-900 dark:text-white">{latestVital.spo2 ?? '—'}%</p>
+                          <p className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">{latestVital.spo2 ?? '—'}%</p>
                         </div>
                         <div className="rounded-lg bg-slate-50 dark:bg-slate-800 p-2">
                           <p className="text-slate-500">Temp</p>
-                          <p className="font-semibold text-slate-900 dark:text-white">
+                          <p className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">
                             {latestVital.temperatureC ?? '—'} °C
                           </p>
                         </div>
                         <div className="rounded-lg bg-slate-50 dark:bg-slate-800 p-2">
                           <p className="text-slate-500">Weight</p>
-                          <p className="font-semibold text-slate-900 dark:text-white">
+                          <p className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">
                             {latestVital.weightKg ?? '—'} kg
                           </p>
                         </div>
                         <div className="rounded-lg bg-slate-50 dark:bg-slate-800 p-2">
                           <p className="text-slate-500">Recorded</p>
-                          <p className="font-semibold text-slate-900 dark:text-white">
+                          <p className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">
                             {fmtDateOnly(latestVital.recordedAt)}
                           </p>
                         </div>
@@ -601,7 +673,7 @@ export function EmrPage() {
                   {/* Inline Allergies */}
                   <Card className="p-4 space-y-2 text-sm">
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className="font-semibold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
+                      <h3 className="font-semibold text-[#232A3F] dark:text-[#EEF0F6] inline-flex items-center gap-1.5">
                         <Activity className="h-4 w-4 text-rose-600" />
                         Allergies
                       </h3>
@@ -625,7 +697,7 @@ export function EmrPage() {
                             className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 dark:bg-slate-800 p-2.5 text-xs"
                           >
                             <div>
-                              <p className="font-semibold text-slate-900 dark:text-white">
+                              <p className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">
                                 {a.allergen}{' '}
                                 <Badge tone={a.severity === 'SEVERE' ? 'rose' : 'amber'} className="ml-1">
                                   {fmtEnum(a.severity)}
@@ -660,7 +732,7 @@ export function EmrPage() {
                   {/* Inline Insurance Policies */}
                   <Card className="p-4 space-y-2 text-sm">
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className="font-semibold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
+                      <h3 className="font-semibold text-[#232A3F] dark:text-[#EEF0F6] inline-flex items-center gap-1.5">
                         <Shield className="h-4 w-4 text-blue-600" />
                         Insurance Policies
                       </h3>
@@ -684,7 +756,7 @@ export function EmrPage() {
                             className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 dark:bg-slate-800 p-2.5 text-xs"
                           >
                             <div>
-                              <p className="font-semibold text-slate-900 dark:text-white">
+                              <p className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">
                                 {ins.provider?.name ?? 'Provider'}
                               </p>
                               <p className="text-slate-500 mt-0.5">
@@ -721,7 +793,7 @@ export function EmrPage() {
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
                             <Badge tone="blue">{mr.icd10Code || 'NOTE'}</Badge>{' '}
-                            <span className="font-semibold text-slate-900 dark:text-white">
+                            <span className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">
                               {mr.icd10Label || 'Consultation Note'}
                             </span>
                             <p className="text-xs text-slate-500 mt-0.5">
@@ -771,7 +843,7 @@ export function EmrPage() {
                   ) : (
                     <table className="w-full text-sm text-left">
                       <thead>
-                        <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-900/60">
+                        <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-900/60">
                           <th className="px-3 py-2">Date</th>
                           <th className="px-3 py-2">Temp</th>
                           <th className="px-3 py-2">HR</th>
@@ -783,7 +855,7 @@ export function EmrPage() {
                       </thead>
                       <tbody>
                         {history.vitals.map((v: any) => (
-                          <tr key={v.id} className="border-b border-slate-100 dark:border-slate-800/60">
+                          <tr key={v.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60">
                             <td className="px-3 py-2 whitespace-nowrap text-xs">{fmtDateTime(v.recordedAt)}</td>
                             <td className="px-3 py-2">{v.temperatureC ?? '—'} &deg;C</td>
                             <td className="px-3 py-2">{v.heartRate ?? '—'} bpm</td>
@@ -822,7 +894,7 @@ export function EmrPage() {
                         </div>
                         <table className="w-full text-xs text-left">
                           <thead>
-                            <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                            <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-slate-500">
                               <th className="py-1.5">Test</th>
                               <th className="py-1.5">Result</th>
                               <th className="py-1.5">Reference Range</th>
@@ -831,7 +903,7 @@ export function EmrPage() {
                           </thead>
                           <tbody>
                             {(order.items ?? []).map((it: any) => (
-                              <tr key={it.id} className="border-b border-slate-100 dark:border-slate-800/60">
+                              <tr key={it.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60">
                                 <td className="py-1.5 font-medium">{it.labTest?.name ?? 'Lab Test'}</td>
                                 <td className="py-1.5 font-mono">{it.resultValue ?? 'Pending'}</td>
                                 <td className="py-1.5 text-slate-500">{it.labTest?.normalRange ?? '—'}</td>
@@ -868,7 +940,7 @@ export function EmrPage() {
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
                             <Scan className="h-4 w-4 text-indigo-600" />
-                            <span className="font-semibold text-slate-900 dark:text-white">
+                            <span className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">
                               {r.modality} — {r.bodyPart}
                             </span>
                           </div>
@@ -923,14 +995,14 @@ export function EmrPage() {
                         return (
                           <div
                             key={d.id}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 p-3 text-sm"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 p-3 text-sm"
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
                               {isImage ? (
                                 <button
                                   type="button"
                                   onClick={() => setDocPreview({ title: d.title, url: d.fileUrl })}
-                                  className="w-10 h-10 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 shrink-0 bg-slate-100"
+                                  className="w-10 h-10 rounded-lg overflow-hidden border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 shrink-0 bg-slate-100"
                                   title="Preview scanned image"
                                 >
                                   <img src={d.fileUrl} alt={d.title} className="w-full h-full object-cover" />
@@ -939,7 +1011,7 @@ export function EmrPage() {
                                 <FileText className="h-4 w-4 text-emerald-600 shrink-0" />
                               )}
                               <div className="min-w-0">
-                                <p className="font-medium text-slate-900 dark:text-white truncate">{d.title}</p>
+                                <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6] truncate">{d.title}</p>
                                 <p className="text-xs text-slate-500">
                                   {fmtEnum(d.category)} &middot; {fmtDateOnly(d.createdAt)} &middot; Uploaded by{' '}
                                   {d.uploadedBy}
@@ -977,7 +1049,7 @@ export function EmrPage() {
                       <Card key={ad.id} className="p-4 space-y-2 text-sm">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
-                            <p className="font-semibold text-slate-900 dark:text-white">
+                            <p className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">
                               {ad.bed?.ward?.name ?? 'Ward'} Discharge Summary
                             </p>
                             <p className="text-xs text-slate-500">
@@ -1016,12 +1088,12 @@ export function EmrPage() {
                       {immunizations.map((im: any) => (
                         <div
                           key={im.id}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 p-3 text-sm"
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 p-3 text-sm"
                         >
                           <div className="flex items-center gap-2.5">
                             <Syringe className="h-4 w-4 text-teal-600 shrink-0" />
                             <div>
-                              <p className="font-medium text-slate-900 dark:text-white">{im.title}</p>
+                              <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">{im.title}</p>
                               <p className="text-xs text-slate-500">
                                 Administered / Recorded: {fmtDateOnly(im.createdAt)} &middot; {im.uploadedBy}
                               </p>
@@ -1042,7 +1114,7 @@ export function EmrPage() {
                   ) : (
                     <table className="w-full text-sm text-left">
                       <thead>
-                        <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-900/60">
+                        <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-900/60">
                           <th className="px-3 py-2">Date</th>
                           <th className="px-3 py-2">Doctor</th>
                           <th className="px-3 py-2">Status</th>
@@ -1050,7 +1122,7 @@ export function EmrPage() {
                       </thead>
                       <tbody>
                         {history.appointments.map((a: any) => (
-                          <tr key={a.id} className="border-b border-slate-100 dark:border-slate-800/60">
+                          <tr key={a.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60">
                             <td className="px-3 py-2 whitespace-nowrap text-xs">{fmtDateTime(a.scheduledAt)}</td>
                             <td className="px-3 py-2">{fmtDoctorName(a.doctor)}</td>
                             <td className="px-3 py-2">
@@ -1103,7 +1175,7 @@ export function EmrPage() {
                   ) : (
                     <table className="w-full text-sm text-left">
                       <thead>
-                        <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-900/60">
+                        <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-900/60">
                           <th className="px-3 py-2">Date</th>
                           <th className="px-3 py-2">Total</th>
                           <th className="px-3 py-2">Paid</th>
@@ -1112,7 +1184,7 @@ export function EmrPage() {
                       </thead>
                       <tbody>
                         {history.invoices.map((inv: any) => (
-                          <tr key={inv.id} className="border-b border-slate-100 dark:border-slate-800/60">
+                          <tr key={inv.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60">
                             <td className="px-3 py-2 text-xs">{fmtDateOnly(inv.createdAt)}</td>
                             <td className="px-3 py-2">{fmtCurrency(Number(inv.totalAmount))}</td>
                             <td className="px-3 py-2">{fmtCurrency(Number(inv.paidAmount))}</td>
@@ -1195,7 +1267,7 @@ export function EmrPage() {
                   rows={2}
                   value={noteForm[field]}
                   onChange={(e) => setNoteForm({ ...noteForm, [field]: e.target.value })}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full rounded-lg border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 bg-white dark:bg-slate-950 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
             ))}
@@ -1503,15 +1575,15 @@ export function EmrPage() {
           onClick={() => setDocPreview(null)}
         >
           <div
-            className="relative max-w-3xl w-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 p-4 shadow-2xl"
+            className="relative max-w-3xl w-full bg-[#FFFFFF] dark:bg-[#1D2334] rounded-xl border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 p-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-200 dark:border-slate-800">
-              <h3 className="font-semibold text-slate-900 dark:text-white truncate">{docPreview.title}</h3>
+            <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10">
+              <h3 className="font-semibold text-[#232A3F] dark:text-[#EEF0F6] truncate">{docPreview.title}</h3>
               <button
                 type="button"
                 onClick={() => setDocPreview(null)}
-                className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="p-1 rounded-lg text-slate-500 hover:bg-[#F6F3EC] dark:hover:bg-[#252D42]"
               >
                 <X className="w-4 h-4" />
               </button>

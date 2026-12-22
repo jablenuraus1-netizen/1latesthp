@@ -100,13 +100,13 @@ export function SearchableSelect({
         disabled={disabled}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          'w-full flex items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-left text-sm transition focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:opacity-50',
+          'w-full flex items-center justify-between gap-2 rounded-lg border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 bg-white dark:bg-slate-950 px-3 py-2 text-left text-sm transition focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:opacity-50',
           open && 'ring-2 ring-emerald-500 border-emerald-500',
         )}
       >
         <div className="min-w-0 flex-1 truncate">
           {selected ? (
-            <span className="text-slate-900 dark:text-slate-100">
+            <span className="text-[#232A3F] dark:text-[#EEF0F6]">
               <span className="font-medium">{selected.label}</span>
               {selected.sublabel && (
                 <span className="ml-1.5 text-xs text-slate-500 dark:text-slate-400">
@@ -134,7 +134,7 @@ export function SearchableSelect({
                   onChange('');
                 }
               }}
-              className="rounded p-0.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-600"
+              className="rounded p-0.5 text-slate-400 hover:bg-[#F6F3EC] dark:hover:bg-[#252D42] hover:text-slate-600"
             >
               <X className="h-3.5 w-3.5" />
             </span>
@@ -144,8 +144,8 @@ export function SearchableSelect({
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 z-40 mt-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl overflow-hidden">
-          <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 px-2.5 py-2 bg-slate-50 dark:bg-slate-950/60">
+        <div className="absolute left-0 right-0 z-40 mt-1 rounded-xl border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 bg-[#FFFFFF] dark:bg-[#1D2334] shadow-xl overflow-hidden">
+          <div className="flex items-center gap-2 border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 px-2.5 py-2 bg-slate-50 dark:bg-slate-950/60">
             <Search className="h-3.5 w-3.5 text-slate-400 shrink-0" />
             <input
               ref={inputRef}
@@ -153,7 +153,7 @@ export function SearchableSelect({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t(searchPlaceholder)}
-              className="w-full bg-transparent text-xs text-slate-900 dark:text-slate-100 outline-none placeholder:text-slate-400"
+              className="w-full bg-transparent text-xs text-[#232A3F] dark:text-[#EEF0F6] outline-none placeholder:text-slate-400"
             />
             {query && (
               <button type="button" onClick={() => setQuery('')} className="text-slate-400 hover:text-slate-600">
@@ -161,7 +161,7 @@ export function SearchableSelect({
               </button>
             )}
           </div>
-          <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/70">
+          <div className="max-h-56 overflow-y-auto divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8/70">
             {filtered.length === 0 ? (
               <div className="px-3 py-4 text-center text-xs text-slate-500">{t('No matching options found.')}</div>
             ) : (
@@ -182,14 +182,14 @@ export function SearchableSelect({
                     )}
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="font-medium text-slate-900 dark:text-slate-100 truncate">{opt.label}</div>
+                      <div className="font-medium text-[#232A3F] dark:text-[#EEF0F6] truncate">{opt.label}</div>
                       {opt.sublabel && (
                         <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{opt.sublabel}</div>
                       )}
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {opt.badge && (
-                        <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:text-slate-300">
+                        <span className="rounded bg-[#F6F3EC] dark:bg-[#141824] px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:text-slate-300">
                           {opt.badge}
                         </span>
                       )}

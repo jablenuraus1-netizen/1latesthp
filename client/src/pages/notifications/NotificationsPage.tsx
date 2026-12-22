@@ -2,18 +2,23 @@ import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
+  AlertTriangle,
   Bell,
   CheckCheck,
+  Clock,
   ExternalLink,
   Mail,
+  Megaphone,
   MessageSquare,
   Plus,
+  Radio,
   RefreshCw,
   Search,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select, Skeleton } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, ListSkeleton, Select } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { fmtDateTime } from '../../lib/utils';
 import { useLanguage } from '../../i18n/LanguageContext';
@@ -80,7 +85,7 @@ export function NotificationsPage() {
     }),
     onSuccess: (res: any) => {
       invalidate();
-      toast.success(isBn ? `${tn(res?.updated ?? 0)}টি বিজ্ঞপ্তি নিশ্চিত করা হয়েছে।` : `${res?.updated ?? 0} notification(s) acknowledged.`);
+      toast.success(isBn ? `${tn(res?.updated ?? 0)}টি বিজ্ঞপ্তি নিশ্চিত করা হয়েছে।` : `${res?.updated ?? 0} ${(res?.updated ?? 0) === 1 ? 'notification' : 'notifications'} acknowledged.`);
     },
     onError: (e: any) => toast.error(e?.message || 'Bulk acknowledge failed'),
   });
@@ -127,8 +132,8 @@ export function NotificationsPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Notifications &amp; Alert Center</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold tracking-tight text-[#232A3F] dark:text-[#EEF0F6]">Notifications &amp; Alert Center</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Unified clinical, billing, HR, approval, and system alerts with channel routing policies and hospital announcements.
           </p>
         </div>
@@ -151,68 +156,69 @@ export function NotificationsPage() {
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">{t('Unread Alerts')}</p>
-          {isLoading ? (
-            <>
-              <Skeleton className="h-8 w-12 mt-1" />
-              <Skeleton className="h-3 w-20 mt-1.5" />
-            </>
-          ) : (
-            <>
-              <p className={`text-2xl font-bold tabular-nums mt-1 ${(summary.unread ?? 0) > 0 ? 'text-indigo-600' : 'text-emerald-600'}`}>
-                {tn(summary.unread ?? 0)}
-              </p>
-              <p className="text-xs text-slate-500 mt-0.5 tabular-nums">{t(`${summary.total ?? 0} total logged`)}</p>
-            </>
-          )}
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">{t('Critical Clinical')}</p>
-          {isLoading ? (
-            <Skeleton className="h-8 w-12 mt-1" />
-          ) : (
-            <p className={`text-2xl font-bold tabular-nums mt-1 ${(summary.criticalUnread ?? 0) > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-              {tn(summary.criticalUnread ?? 0)}
-            </p>
-          )}
-          <p className="text-xs text-slate-500 mt-0.5">{t('Unread urgent items')}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">{t('Pending Approvals')}</p>
-          {isLoading ? (
-            <Skeleton className="h-8 w-12 mt-1" />
-          ) : (
-            <p className={`text-2xl font-bold tabular-nums mt-1 ${(summary.approvalsPending ?? 0) > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
-              {tn(summary.approvalsPending ?? 0)}
-            </p>
-          )}
-          <p className="text-xs text-slate-500 mt-0.5">{t('Awaiting action')}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">{t('Routing Channels')}</p>
-          {isLoading ? (
-            <Skeleton className="h-8 w-12 mt-1" />
-          ) : (
-            <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100 mt-1">{tn(routingRules.length || 3)}</p>
-          )}
-          <p className="text-xs text-slate-500 mt-0.5">{t('In-App, Email & SMS')}</p>
-        </Card>
-        <Card className="p-4 col-span-2 lg:col-span-1">
-          <p className="text-xs font-medium text-slate-500">{t('Announcements')}</p>
-          {isLoading ? (
-            <Skeleton className="h-8 w-12 mt-1" />
-          ) : (
-            <p className="text-2xl font-bold tabular-nums text-emerald-600 mt-1">{tn(summary.announcementsCount ?? 0)}</p>
-          )}
-          <p className="text-xs text-slate-500 mt-0.5">{t('Active notices')}</p>
-        </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+        <KpiCard
+          title={t('Unread Alerts')}
+          value={tn(summary.unread ?? 0)}
+          icon={Bell}
+          tone="sky"
+          loading={isLoading}
+          subtitle={t(`${summary.total ?? 0} total logged`)}
+          badge={(summary.unread ?? 0) > 0 ? { tone: 'info', label: 'Action' } : { tone: 'ok', label: 'Clear' }}
+          trendIcon="none"
+          onClick={() => setReadFilter('UNREAD')}
+        />
+        <KpiCard
+          title={t('Critical Clinical')}
+          value={tn(summary.criticalUnread ?? 0)}
+          icon={AlertTriangle}
+          tone="butter"
+          loading={isLoading}
+          subtitle={t('Unread urgent items')}
+          badge={(summary.criticalUnread ?? 0) > 0 ? { tone: 'critical', label: 'Urgent' } : { tone: 'ok', label: 'Stable' }}
+          trendIcon="activity"
+          onClick={() => {
+            setCategory('Critical Clinical');
+            setReadFilter('UNREAD');
+          }}
+        />
+        <KpiCard
+          title={t('Pending Approvals')}
+          value={tn(summary.approvalsPending ?? 0)}
+          icon={Clock}
+          tone="aqua"
+          loading={isLoading}
+          subtitle={t('Awaiting action')}
+          badge={(summary.approvalsPending ?? 0) > 0 ? { tone: 'warning', label: 'Pending' } : { tone: 'ok', label: 'Done' }}
+          trendIcon="none"
+          onClick={() => {
+            setCategory('Approvals');
+            setReadFilter('ALL');
+          }}
+        />
+        <KpiCard
+          title={t('Routing Channels')}
+          value={tn(routingRules.length || 3)}
+          icon={Radio}
+          tone="sky"
+          loading={isLoading}
+          subtitle={t('In-App, Email & SMS')}
+          trendIcon="none"
+        />
+        <KpiCard
+          title={t('Announcements')}
+          value={tn(summary.announcementsCount ?? announcements.length)}
+          icon={Megaphone}
+          tone="lime"
+          loading={isLoading}
+          subtitle={t('Active notices')}
+          trendIcon="none"
+        />
       </div>
 
       {/* Category Tabs & Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800/80">
+        <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#F6F3EC] dark:bg-[#141824]">
           {CATEGORIES.map((cat) => {
             const count = cat === 'All'
               ? notifications.filter((n) => !n.isRead).length
@@ -223,8 +229,8 @@ export function NotificationsPage() {
                 key={cat}
                 type="button"
                 onClick={() => setCategory(cat)}
-                className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
-                  active ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-400'
+                className={`px-2.5 py-1.5 text-xs font-semibold rounded-full transition whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
+                  active ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm' : 'text-slate-600 dark:text-slate-400'
                 }`}
               >
                 <span>{t(cat)}</span>
@@ -262,25 +268,25 @@ export function NotificationsPage() {
           <Button variant="secondary" onClick={() => refetch()}>Retry</Button>
         </Card>
       ) : isLoading ? (
-        <Card className="p-10 text-center text-sm text-slate-500">Loading alert feed...</Card>
+        <Card><ListSkeleton rows={5} /></Card>
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
           {/* Unified Alert Feed */}
           <Card className="xl:col-span-2 overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <h2 className="font-semibold text-sm text-slate-900 dark:text-slate-100">
+            <div className="px-4 py-3 border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8 flex items-center justify-between">
+              <h2 className="font-semibold text-sm text-[#232A3F] dark:text-[#EEF0F6]">
                 {isBn ? `সতর্কতা তালিকা (${tn(filtered.length)})` : `Alert Feed (${filtered.length})`}
               </h2>
               <span className="text-xs text-slate-500 tabular-nums">{t(`${unreadInTab} unread`)}</span>
             </div>
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-[600px] overflow-y-auto">
+            <div className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8 max-h-[600px] overflow-y-auto">
               {filtered.length === 0 ? (
                 <p className="p-8 text-center text-sm text-slate-500">No notifications match the selected tab or search.</p>
               ) : filtered.map((n) => (
                 <div
                   key={n.id}
                   className={`p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3 transition ${
-                    n.isRead ? 'bg-white dark:bg-slate-900 opacity-85' : 'bg-indigo-50/40 dark:bg-indigo-950/20'
+                    n.isRead ? 'bg-[#FFFFFF] dark:bg-[#1D2334] opacity-85' : 'bg-indigo-50/40 dark:bg-indigo-950/20'
                   }`}
                 >
                   <div className="space-y-1.5 min-w-0">
@@ -290,7 +296,7 @@ export function NotificationsPage() {
                       <span className="text-[11px] font-mono text-slate-400">{n.refCode}</span>
                       {!n.isRead && <span className="text-[10px] font-semibold uppercase tracking-wide text-indigo-600">Unread</span>}
                     </div>
-                    <p className="font-semibold text-sm text-slate-900 dark:text-slate-100">{n.title}</p>
+                    <p className="font-semibold text-sm text-[#232A3F] dark:text-[#EEF0F6]">{n.title}</p>
                     <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{n.body}</p>
                     <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 tabular-nums pt-0.5">
                       <span>Module: <span className="font-medium text-slate-700 dark:text-slate-300">{n.moduleLabel}</span></span>
@@ -325,18 +331,18 @@ export function NotificationsPage() {
           <div className="space-y-4">
             <Card className="p-4 space-y-3">
               <div>
-                <h2 className="font-semibold text-sm text-slate-900 dark:text-slate-100">Channel Routing Rules</h2>
+                <h2 className="font-semibold text-sm text-[#232A3F] dark:text-[#EEF0F6]">Channel Routing Rules</h2>
                 <p className="text-xs text-slate-500">Alert severities that trigger each delivery channel.</p>
               </div>
               <div className="space-y-3">
                 {routingRules.map((rule) => {
                   const Icon = channelIcon(rule.channel);
                   return (
-                    <div key={rule.channel} className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-2">
+                    <div key={rule.channel} className="rounded-2xl border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 p-3 space-y-2">
                       <div className="flex items-start gap-2">
                         <Icon className="h-4 w-4 text-indigo-600 mt-0.5 shrink-0" />
                         <div className="min-w-0">
-                          <p className="font-semibold text-xs text-slate-900 dark:text-slate-100">{rule.channel}</p>
+                          <p className="font-semibold text-xs text-[#232A3F] dark:text-[#EEF0F6]">{rule.channel}</p>
                           <p className="text-[11px] text-slate-500">{rule.description}</p>
                         </div>
                       </div>
@@ -368,13 +374,13 @@ export function NotificationsPage() {
 
             <Card className="p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="font-semibold text-sm text-slate-900 dark:text-slate-100">{t(`Announcements (${announcements.length})`)}</h2>
+                <h2 className="font-semibold text-sm text-[#232A3F] dark:text-[#EEF0F6]">{t(`Announcements (${announcements.length})`)}</h2>
               </div>
               <div className="space-y-2.5">
                 {announcements.map((a) => (
-                  <div key={a.id} className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3 space-y-1">
+                  <div key={a.id} className="rounded-2xl border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 bg-slate-50/70 dark:bg-slate-800/40 p-3 space-y-1">
                     <div className="flex items-start justify-between gap-2">
-                      <p className="font-semibold text-xs text-slate-900 dark:text-slate-100">{a.title}</p>
+                      <p className="font-semibold text-xs text-[#232A3F] dark:text-[#EEF0F6]">{a.title}</p>
                       <Badge tone="blue">{a.audienceLabel ?? a.audience}</Badge>
                     </div>
                     <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">{a.body}</p>
@@ -411,7 +417,7 @@ export function NotificationsPage() {
                 rows={3}
                 value={form.body}
                 onChange={(e) => setForm({ ...form, body: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full rounded-lg border border-[#232A3F]/15 dark:border-[#EEF0F6]/15 bg-[#FFFFFF] dark:bg-[#1D2334] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">

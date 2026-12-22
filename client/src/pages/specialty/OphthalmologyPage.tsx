@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Eye, Plus, Printer, Search } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Eye, Plus, Printer, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 import { fmtDateOnly, sortByNameAsc } from '../../lib/utils';
@@ -92,8 +93,8 @@ export function OphthalmologyPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Ophthalmology / Refraction</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Ophthalmology / Refraction</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Visual acuity (UCVA/BCVA), tonometry with &gt;21 mmHg elevated-IOP alerts, structured OD/OS refraction Rx, slit-lamp &amp; fundus notes, and printable prescriptions.
           </p>
         </div>
@@ -103,15 +104,47 @@ export function OphthalmologyPage() {
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 print:hidden">
-        <Card className="p-4"><p className="text-xs font-medium text-slate-500">Total Eye Exams</p><p className="text-2xl font-bold mt-1">{rows.length}</p></Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-rose-600">Elevated IOP (&gt;21 mmHg)</p>
-          <p className="text-2xl font-bold text-rose-600 mt-1">{elevatedCount}</p>
-          <p className="text-[11px] text-slate-500">Glaucoma screening alert</p>
-        </Card>
-        <Card className="p-4"><p className="text-xs font-medium text-emerald-600">Normal IOP (≤21 mmHg)</p><p className="text-2xl font-bold text-emerald-600 mt-1">{rows.length - elevatedCount}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-blue-600">Distinct Rx Issued</p><p className="text-2xl font-bold text-blue-600 mt-1">{new Set(rows.map((r) => r.prescription).filter(Boolean)).size}</p></Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 print:hidden">
+        <KpiCard
+          title="Total Eye Exams"
+          value={rows.length}
+          icon={Eye}
+          tone="sky"
+          loading={isLoading}
+          subtitle="Acuity, tonometry & fundus"
+          trendIcon="none"
+          onClick={() => setIopFilter('ALL')}
+        />
+        <KpiCard
+          title="Elevated IOP (>21)"
+          value={elevatedCount}
+          icon={AlertTriangle}
+          tone="butter"
+          loading={isLoading}
+          subtitle="Glaucoma screening alert"
+          badge={elevatedCount > 0 ? { tone: 'critical', label: 'Screen' } : { tone: 'ok', label: 'Clear' }}
+          trendIcon="none"
+          onClick={() => setIopFilter('ELEVATED')}
+        />
+        <KpiCard
+          title="Normal IOP (≤21)"
+          value={Math.max(0, rows.length - elevatedCount)}
+          icon={CheckCircle2}
+          tone="lime"
+          loading={isLoading}
+          subtitle="Within normal mmHg range"
+          progress={rows.length > 0 ? Math.round(((rows.length - elevatedCount) / rows.length) * 100) : 0}
+          trendIcon="none"
+        />
+        <KpiCard
+          title="Distinct Rx Issued"
+          value={new Set(rows.map((r) => r.prescription).filter(Boolean)).size}
+          icon={Printer}
+          tone="aqua"
+          loading={isLoading}
+          subtitle="Optical refraction scripts"
+          trendIcon="none"
+        />
       </div>
 
       {/* Filters */}
@@ -129,11 +162,11 @@ export function OphthalmologyPage() {
       {/* Table */}
       <Card className="overflow-x-auto print:hidden">
         {isLoading ? (
-          <p className="p-6 text-sm text-slate-500">Loading ophthalmology exams...</p>
+          <TableSkeleton rows={5} cols={5} />
         ) : (
           <table className="w-full text-xs text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase text-slate-500 bg-slate-50 dark:bg-slate-800/50">
+              <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-[10px] uppercase text-slate-500 bg-[#F6F3EC]/70 dark:bg-[#141824]/70">
                 <th className="px-2 py-2">Patient / Date</th>
                 <th className="px-2 py-2">UCVA / BCVA</th>
                 <th className="px-2 py-2">IOP (mmHg)</th>
@@ -144,9 +177,9 @@ export function OphthalmologyPage() {
             </thead>
             <tbody>
               {filtered.map((r: any) => (
-                <tr key={r.id} className="border-b border-slate-100 dark:border-slate-800/60 align-top">
+                <tr key={r.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60 align-top">
                   <td className="px-2 py-2 leading-tight">
-                    <div className="font-medium text-slate-900 dark:text-slate-100">{r.patientName}</div>
+                    <div className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">{r.patientName}</div>
                     <div className="text-[11px] text-slate-500 mt-0.5">{fmtDateOnly(r.recordedAt)}</div>
                   </td>
                   <td className="px-2 py-2 text-[11px] font-mono leading-tight">
@@ -218,7 +251,7 @@ export function OphthalmologyPage() {
                 <AlertTriangle className="h-3.5 w-3.5" /> Elevated IOP (&gt;21 mmHg) alert will be flagged on save.
               </p>
             )}
-            <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-2.5 space-y-2">
+            <div className="rounded-lg border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 p-2.5 space-y-2">
               <div className="text-xs font-semibold">Refraction Rx</div>
               <div className="grid grid-cols-5 gap-1.5 items-center text-[11px]">
                 <span className="font-bold">OD</span>
@@ -247,7 +280,7 @@ export function OphthalmologyPage() {
       {printTarget && (
         <QuickModal title="Optical Prescription" onClose={() => setPrintTarget(null)}>
           <div className="space-y-4 text-sm">
-            <div className="flex items-start justify-between border-b border-slate-200 dark:border-slate-700 pb-3">
+            <div className="flex items-start justify-between border-b border-[#232A3F]/12 dark:border-[#EEF0F6]/12 pb-3">
               <div>
                 <div className="flex items-center gap-2 font-bold text-lg text-emerald-700 dark:text-emerald-400">
                   <Eye className="h-5 w-5" /> Evercare Eye Care
@@ -262,8 +295,8 @@ export function OphthalmologyPage() {
             <div className="text-xs">
               <strong>Patient:</strong> {printTarget.patientName}
             </div>
-            <table className="w-full text-xs border border-slate-300 dark:border-slate-700 text-center">
-              <thead className="bg-slate-100 dark:bg-slate-800">
+            <table className="w-full text-xs border border-[#232A3F]/15 dark:border-[#EEF0F6]/15 text-center">
+              <thead className="bg-[#F6F3EC] dark:bg-[#141824]">
                 <tr>
                   <th className="border p-2">Eye</th>
                   <th className="border p-2">Sphere</th>
@@ -296,7 +329,7 @@ export function OphthalmologyPage() {
               <span><strong>PD:</strong> {printTarget.pdMm ? `${printTarget.pdMm} mm` : '—'}</span>
               <span><strong>IOP:</strong> OD {printTarget.iopRight ?? '—'} mmHg · OS {printTarget.iopLeft ?? '—'} mmHg</span>
             </div>
-            <div className="text-xs space-y-1 border-t border-slate-200 dark:border-slate-700 pt-2">
+            <div className="text-xs space-y-1 border-t border-[#232A3F]/12 dark:border-[#EEF0F6]/12 pt-2">
               <p><strong>Slit-Lamp:</strong> {printTarget.slitLampNotes || 'Clear media OU.'}</p>
               <p><strong>Fundus:</strong> {printTarget.fundusNotes || 'Normal disc and macula OU.'}</p>
             </div>

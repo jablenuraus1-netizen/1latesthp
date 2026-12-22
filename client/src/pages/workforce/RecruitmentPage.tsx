@@ -12,7 +12,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { fmtDateOnly, fmtEnum, sortByNameAsc } from '../../lib/utils';
 import { STAFF_DESIGNATIONS } from '../../lib/options';
@@ -266,8 +267,8 @@ export function RecruitmentPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Recruitment &amp; ATS</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Recruitment &amp; ATS</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Manage open requisitions, candidate pipelines, interview schedules, and direct onboarding into Employees.
           </p>
         </div>
@@ -277,27 +278,44 @@ export function RecruitmentPage() {
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Active Requisitions</p>
-          <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">{kpis.openRoles}</p>
-          <p className="text-[11px] text-slate-400 mt-0.5">Open &amp; Interviewing</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-emerald-600">Total Openings</p>
-          <p className="text-2xl font-bold text-emerald-600 mt-1">{kpis.totalOpenings}</p>
-          <p className="text-[11px] text-slate-400 mt-0.5">Across Open &amp; Interviewing</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-blue-600">Pipeline Candidates</p>
-          <p className="text-2xl font-bold text-blue-600 mt-1">{kpis.totalApplicants}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Department Mapping</p>
-          <p className={`text-2xl font-bold mt-1 ${kpis.invalidDepts > 0 ? 'text-orange-600' : 'text-emerald-600'}`}>
-            {kpis.invalidDepts > 0 ? `${kpis.invalidDepts} Unmapped` : '100% Valid'}
-          </p>
-        </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          title="Active Requisitions"
+          value={kpis.openRoles}
+          icon={Briefcase}
+          tone="sky"
+          loading={isLoading}
+          subtitle="Open & Interviewing"
+          trendIcon="none"
+        />
+        <KpiCard
+          title="Total Openings"
+          value={kpis.totalOpenings}
+          icon={UserPlus}
+          tone="lime"
+          loading={isLoading}
+          subtitle="Across Open & Interviewing"
+          trendIcon="up"
+        />
+        <KpiCard
+          title="Pipeline Candidates"
+          value={kpis.totalApplicants}
+          icon={Users}
+          tone="aqua"
+          loading={isLoading}
+          subtitle="Applicants in review"
+          trendIcon="activity"
+        />
+        <KpiCard
+          title="Department Mapping"
+          value={kpis.invalidDepts > 0 ? `${kpis.invalidDepts} Unmapped` : '100% Valid'}
+          icon={kpis.invalidDepts > 0 ? AlertTriangle : UserCheck}
+          tone="butter"
+          loading={isLoading}
+          subtitle="Requisition department links"
+          badge={kpis.invalidDepts > 0 ? { tone: 'warning', label: 'Fix Dept' } : { tone: 'ok', label: 'Aligned' }}
+          trendIcon="none"
+        />
       </div>
 
       {/* Filters */}
@@ -325,13 +343,13 @@ export function RecruitmentPage() {
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
           {isLoading ? (
-            <p className="p-6 text-sm text-slate-500">Loading requisitions...</p>
+            <TableSkeleton rows={5} cols={5} />
           ) : filtered.length === 0 ? (
             <p className="p-6 text-sm text-slate-500">No job requisitions found.</p>
           ) : (
             <table className="w-full text-xs text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase text-slate-500 bg-slate-50 dark:bg-slate-800/50">
+                <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-[11px] uppercase text-slate-500 bg-[#F6F3EC]/70 dark:bg-[#141824]/70">
                   <th className="px-2.5 py-2">Job Title</th>
                   <th className="px-2.5 py-2">Department</th>
                   <th className="px-2.5 py-2">Salary Range</th>
@@ -343,9 +361,9 @@ export function RecruitmentPage() {
               </thead>
               <tbody>
                 {filtered.map((j: any) => (
-                  <tr key={j.id} className="border-b border-slate-100 dark:border-slate-800/60 hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                  <tr key={j.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60 hover:bg-[#F6F3EC]/50 dark:hover:bg-[#252D42]/50">
                     <td className="px-2.5 py-2 max-w-[200px]">
-                      <div className="font-medium text-slate-900 dark:text-slate-100 flex items-center gap-1.5 leading-tight">
+                      <div className="font-medium text-[#232A3F] dark:text-[#EEF0F6] flex items-center gap-1.5 leading-tight">
                         <Briefcase className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                         <span>{j.jobTitle}</span>
                       </div>
@@ -433,7 +451,7 @@ export function RecruitmentPage() {
                 rows={3}
                 value={jobForm.description}
                 onChange={(e) => setJobForm({ ...jobForm, description: e.target.value })}
-                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full rounded-lg border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 bg-white dark:bg-slate-950 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
@@ -459,10 +477,10 @@ export function RecruitmentPage() {
 
             <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
               {(pipelineJob.candidates ?? []).map((c: any) => (
-                <div key={c.id} className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-2">
+                <div key={c.id} className="rounded-2xl border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 p-3 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <div className="font-medium text-sm text-slate-900 dark:text-slate-100">{c.name}</div>
+                      <div className="font-medium text-sm text-[#232A3F] dark:text-[#EEF0F6]">{c.name}</div>
                       <div className="text-xs text-slate-500">{c.email}</div>
                     </div>
                     <Badge tone={stageTone(c.stage)}>{fmtEnum(c.stage)}</Badge>
@@ -501,7 +519,7 @@ export function RecruitmentPage() {
               ))}
             </div>
 
-            <form onSubmit={addCandidate} className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 p-3 space-y-2.5">
+            <form onSubmit={addCandidate} className="rounded-lg border border-dashed border-[#232A3F]/15 dark:border-[#EEF0F6]/15 p-3 space-y-2.5">
               <div className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                 <UserPlus className="h-3.5 w-3.5" /> Add Candidate
               </div>

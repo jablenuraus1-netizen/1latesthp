@@ -139,7 +139,7 @@ router.delete('/:id', requireRoles('ADMIN', 'HR'), async (req: AuthRequest, res)
   const id = String(req.params.id);
   const assignedCount = await prisma.employee.count({ where: { departmentId: id, deletedAt: null } });
   if (assignedCount > 0) {
-    return fail(res, `Cannot delete department with ${assignedCount} active staff member(s). Reassign staff first.`, 409);
+    return fail(res, `Cannot delete department with ${assignedCount} active staff ${assignedCount === 1 ? 'member' : 'members'}. Reassign staff first.`, 409);
   }
   await prisma.department.update({ where: { id }, data: { deletedAt: new Date(), isActive: false } });
   await writeAudit(req, 'DELETE', 'Department', id);

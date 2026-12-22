@@ -4,7 +4,8 @@ import { Link } from 'react-router-dom';
 import { Activity, ArrowRight, CheckCircle2, Clock, FileDown, TrendingUp, Wallet } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { downloadCsvFile, fmtCurrency, fmtEnum, fmtPlural } from '../../lib/utils';
 
 export function RcmPage() {
@@ -56,7 +57,7 @@ export function RcmPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Revenue Cycle Management (RCM)</h1>
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Revenue Cycle Management (RCM)</h1>
           <p className="text-sm text-slate-500">Charge capture, claims rollup, clean claim metrics, and AR aging buckets.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -68,15 +69,52 @@ export function RcmPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Card className="p-4 flex items-center gap-3"><Wallet className="h-5 w-5 text-emerald-600 shrink-0" /><div><p className="text-xs text-slate-500">Total Billed / Collected</p><p className="text-lg font-bold">{fmtCurrency(totals.totalBilled)}</p><p className="text-xs text-emerald-600">Collected: {fmtCurrency(totals.totalCollected)} ({totals.collectionRate}%)</p></div></Card>
-        <Card className="p-4 flex items-center gap-3"><Clock className="h-5 w-5 text-amber-600 shrink-0" /><div><p className="text-xs text-slate-500">Days in AR</p><p className="text-2xl font-bold">{totals.daysInAr}d</p><p className="text-xs text-slate-500">Open AR: {fmtCurrency(totals.totalOutstanding)}</p></div></Card>
-        <Card className="p-4 flex items-center gap-3"><CheckCircle2 className="h-5 w-5 text-teal-600 shrink-0" /><div><p className="text-xs text-slate-500">Clean Claim Rate</p><p className="text-2xl font-bold text-teal-600">{totals.cleanClaimRate}%</p><p className="text-xs text-slate-500">{fmtPlural(Number(totals.totalClaims ?? 0), 'total claim')}</p></div></Card>
-        <Card className="p-4 flex items-center gap-3"><Activity className="h-5 w-5 text-rose-600 shrink-0" /><div><p className="text-xs text-slate-500">Denial Rate</p><p className="text-2xl font-bold text-rose-600">{totals.denialRate}%</p><p className="text-xs text-slate-500">Approved: {fmtCurrency(totals.totalApproved)}</p></div></Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          title="Total Billed"
+          value={fmtCurrency(totals.totalBilled)}
+          icon={Wallet}
+          tone="sky"
+          loading={isLoading}
+          meta={`Collected: ${fmtCurrency(totals.totalCollected)}`}
+          subtitle={`${totals.collectionRate}% collection rate`}
+          progress={Number(totals.collectionRate ?? 0)}
+          trendIcon="up"
+        />
+        <KpiCard
+          title="Days in AR"
+          value={`${totals.daysInAr}d`}
+          icon={Clock}
+          tone="butter"
+          loading={isLoading}
+          subtitle={`Open AR: ${fmtCurrency(totals.totalOutstanding)}`}
+          badge={Number(totals.daysInAr ?? 0) > 45 ? { tone: 'warning', label: 'Slow AR' } : { tone: 'ok', label: 'Healthy' }}
+          trendIcon="none"
+        />
+        <KpiCard
+          title="Clean Claim Rate"
+          value={`${totals.cleanClaimRate}%`}
+          icon={CheckCircle2}
+          tone="lime"
+          loading={isLoading}
+          subtitle={fmtPlural(Number(totals.totalClaims ?? 0), 'total claim')}
+          progress={Number(totals.cleanClaimRate ?? 0)}
+          trendIcon="up"
+        />
+        <KpiCard
+          title="Denial Rate"
+          value={`${totals.denialRate}%`}
+          icon={Activity}
+          tone="aqua"
+          loading={isLoading}
+          subtitle={`Approved: ${fmtCurrency(totals.totalApproved)}`}
+          badge={Number(totals.denialRate ?? 0) > 10 ? { tone: 'critical', label: 'High' } : { tone: 'ok', label: 'Low' }}
+          trendIcon="none"
+        />
       </div>
 
       {isLoading ? (
-        <Card className="p-6 text-sm text-slate-500 text-center">Loading revenue cycle analytics...</Card>
+        <Card className="overflow-hidden"><TableSkeleton rows={5} cols={5} /></Card>
       ) : (
         <>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -89,10 +127,10 @@ export function RcmPage() {
                 <Link to="/billing" className="text-xs font-medium text-emerald-600 hover:underline inline-flex items-center gap-1">Drill into Invoices <ArrowRight className="h-3.5 w-3.5" /></Link>
               </div>
               <table className="w-full text-sm border-collapse">
-                <thead><tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500"><th className="py-2 text-left">Status</th><th className="py-2 text-right">Count</th><th className="py-2 text-right">Billed</th><th className="py-2 text-right">Collected</th></tr></thead>
+                <thead><tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500"><th className="py-2 text-left">Status</th><th className="py-2 text-right">Count</th><th className="py-2 text-right">Billed</th><th className="py-2 text-right">Collected</th></tr></thead>
                 <tbody>
                   {invoiceBuckets.map((row) => (
-                    <tr key={row.status} className="border-b border-slate-100 dark:border-slate-800/70">
+                    <tr key={row.status} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/70">
                       <td className="py-2"><Badge tone={row.status === 'PAID' ? 'emerald' : row.status === 'PARTIAL' ? 'amber' : row.status === 'VOID' ? 'neutral' : 'rose'}>{fmtEnum(row.status)}</Badge></td>
                       <td className="py-2 text-right font-mono font-semibold">{row._count}</td>
                       <td className="py-2 text-right">{fmtCurrency(Number(row._sum?.totalAmount ?? 0))}</td>
@@ -113,10 +151,10 @@ export function RcmPage() {
                 <Link to="/insurance" className="text-xs font-medium text-emerald-600 hover:underline inline-flex items-center gap-1">Drill into Claims <ArrowRight className="h-3.5 w-3.5" /></Link>
               </div>
               <table className="w-full text-sm border-collapse">
-                <thead><tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500"><th className="py-2 text-left">Status</th><th className="py-2 text-right">Count</th><th className="py-2 text-right">Claimed</th><th className="py-2 text-right">Approved</th></tr></thead>
+                <thead><tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500"><th className="py-2 text-left">Status</th><th className="py-2 text-right">Count</th><th className="py-2 text-right">Claimed</th><th className="py-2 text-right">Approved</th></tr></thead>
                 <tbody>
                   {claimBuckets.map((row) => (
-                    <tr key={row.status} className="border-b border-slate-100 dark:border-slate-800/70">
+                    <tr key={row.status} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/70">
                       <td className="py-2"><Badge tone={row.status === 'APPROVED' || row.status === 'PAID' ? 'emerald' : row.status === 'REJECTED' ? 'rose' : row.status === 'PARTIAL' ? 'teal' : 'amber'}>{fmtEnum(row.status)}</Badge></td>
                       <td className="py-2 text-right font-mono font-semibold">{row._count}</td>
                       <td className="py-2 text-right">{fmtCurrency(Number(row._sum?.claimedAmount ?? 0))}</td>
@@ -148,7 +186,7 @@ export function RcmPage() {
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                 {arAging.map((b) => (
-                  <div key={b.bucket} className="rounded-lg bg-slate-50 dark:bg-slate-900 p-2.5 border border-slate-200 dark:border-slate-800">
+                  <div key={b.bucket} className="rounded-lg bg-slate-50 dark:bg-slate-900 p-2.5 border border-[#232A3F]/10 dark:border-[#EEF0F6]/10">
                     <p className="text-slate-500">{b.bucket}</p>
                     <p className="font-bold text-sm">{fmtCurrency(Number(b.amount))}</p>
                     <p className="text-[11px] text-slate-400">{fmtPlural(Number(b.count ?? 0), 'invoice')}</p>
@@ -163,13 +201,13 @@ export function RcmPage() {
                 <Badge tone="emerald">{fmtPlural(chargeCapture.reduce((s, c) => s + Number(c.count), 0), 'unit')}</Badge>
               </div>
               <table className="w-full text-sm border-collapse">
-                <thead><tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500"><th className="py-2 text-left">Service Category</th><th className="py-2 text-right">Units</th><th className="py-2 text-right">Captured Charges</th><th className="py-2 text-right">Share</th></tr></thead>
+                <thead><tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500"><th className="py-2 text-left">Service Category</th><th className="py-2 text-right">Units</th><th className="py-2 text-right">Captured Charges</th><th className="py-2 text-right">Share</th></tr></thead>
                 <tbody>
                   {chargeCapture.map((c) => {
                     const sumCap = chargeCapture.reduce((s, x) => s + Number(x.amount), 0) || 1;
                     const pct = ((Number(c.amount) / sumCap) * 100).toFixed(1);
                     return (
-                      <tr key={c.category} className="border-b border-slate-100 dark:border-slate-800/70">
+                      <tr key={c.category} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/70">
                         <td className="py-2 font-medium">{fmtEnum(c.category)}</td>
                         <td className="py-2 text-right font-mono">{c.count}</td>
                         <td className="py-2 text-right font-medium">{fmtCurrency(Number(c.amount))}</td>

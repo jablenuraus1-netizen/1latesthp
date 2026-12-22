@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Award, CheckCircle2, Paperclip, Plus, Search, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 import { fmtDateOnly, sortByNameAsc } from '../../lib/utils';
@@ -117,8 +118,8 @@ export function CredentialingPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Credentialing &amp; Privileging</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Credentialing &amp; Privileging</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Verify clinical licenses, track renewal alerts, and oversee committee-approved scope of practice privileges.
           </p>
         </div>
@@ -128,37 +129,70 @@ export function CredentialingPage() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Total Credentials</p>
-          <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">{kpis.total}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-emerald-600">Verified</p>
-          <p className="text-2xl font-bold text-emerald-600 mt-1">{kpis.verified}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-amber-600">Pending Review</p>
-          <p className="text-2xl font-bold text-amber-600 mt-1">{kpis.pending}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-rose-600">Expiring ≤ 60d</p>
-          <p className={`text-2xl font-bold mt-1 ${kpis.expiring > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>{kpis.expiring}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-indigo-600">Active Privileges</p>
-          <p className="text-2xl font-bold text-indigo-600 mt-1">{kpis.privileges}</p>
-        </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+        <KpiCard
+          title="Total Credentials"
+          value={kpis.total}
+          icon={Award}
+          tone="sky"
+          loading={isLoading}
+          subtitle="Tracked staff licenses"
+          trendIcon="none"
+          onClick={() => { setTab('credentials'); setVerifyFilter('ALL'); }}
+        />
+        <KpiCard
+          title="Verified"
+          value={kpis.verified}
+          icon={CheckCircle2}
+          tone="lime"
+          loading={isLoading}
+          subtitle="Committee approved"
+          progress={kpis.total > 0 ? Math.round((kpis.verified / kpis.total) * 100) : 0}
+          trendIcon="none"
+          onClick={() => { setTab('credentials'); setVerifyFilter('VERIFIED'); }}
+        />
+        <KpiCard
+          title="Pending Review"
+          value={kpis.pending}
+          icon={Paperclip}
+          tone="butter"
+          loading={isLoading}
+          subtitle="Awaiting verification"
+          badge={kpis.pending > 0 ? { tone: 'warning', label: 'Review' } : { tone: 'ok', label: 'Clear' }}
+          trendIcon="none"
+          onClick={() => { setTab('credentials'); setVerifyFilter('PENDING'); }}
+        />
+        <KpiCard
+          title="Expiring ≤ 60d"
+          value={kpis.expiring}
+          icon={AlertTriangle}
+          tone="aqua"
+          loading={isLoading}
+          subtitle="Renewal window alert"
+          badge={kpis.expiring > 0 ? { tone: 'critical', label: 'Renew' } : { tone: 'ok', label: 'Valid' }}
+          trendIcon="none"
+          onClick={() => { setTab('credentials'); setVerifyFilter('EXPIRING'); }}
+        />
+        <KpiCard
+          title="Active Privileges"
+          value={kpis.privileges}
+          icon={ShieldCheck}
+          tone="sky"
+          loading={isLoading}
+          subtitle="Approved practice scopes"
+          trendIcon="none"
+          onClick={() => setTab('privileges')}
+        />
       </div>
 
       {/* Tab & Filter Bar */}
       <Card className="p-3 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-0.5">
+        <div className="inline-flex rounded-lg border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 bg-[#FFFFFF] dark:bg-[#1D2334] p-0.5">
           <button
             type="button"
             onClick={() => setTab('credentials')}
-            className={`px-3 py-1.5 rounded-md text-xs font-medium transition ${
-              tab === 'credentials' ? 'bg-emerald-600 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100'
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+              tab === 'credentials' ? 'bg-[#7FD1C3] text-[#232A3F]' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100'
             }`}
           >
             Credentials ({credentials.length})
@@ -166,8 +200,8 @@ export function CredentialingPage() {
           <button
             type="button"
             onClick={() => setTab('privileges')}
-            className={`px-3 py-1.5 rounded-md text-xs font-medium transition ${
-              tab === 'privileges' ? 'bg-emerald-600 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100'
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+              tab === 'privileges' ? 'bg-[#7FD1C3] text-[#232A3F]' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100'
             }`}
           >
             Clinical Privileges ({privileges.length})
@@ -203,13 +237,13 @@ export function CredentialingPage() {
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             {isLoading ? (
-              <p className="p-6 text-sm text-slate-500">Loading credentials...</p>
+              <TableSkeleton rows={5} cols={5} />
             ) : filteredCreds.length === 0 ? (
               <p className="p-6 text-sm text-slate-500">No credentials match your filters.</p>
             ) : (
               <table className="w-full text-xs text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase text-slate-500 bg-slate-50 dark:bg-slate-800/50">
+                  <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-[11px] uppercase text-slate-500 bg-[#F6F3EC]/70 dark:bg-[#141824]/70">
                     <th className="px-2 py-2">Employee</th>
                     <th className="px-2 py-2">Department</th>
                     <th className="px-2 py-2">Credential</th>
@@ -225,8 +259,8 @@ export function CredentialingPage() {
                     const expired = c.daysToExpiry !== null && c.daysToExpiry < 0;
                     const expiringSoon = c.daysToExpiry !== null && c.daysToExpiry >= 0 && c.daysToExpiry <= 60;
                     return (
-                      <tr key={c.id} className="border-b border-slate-100 dark:border-slate-800/60 hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
-                        <td className="px-2 py-2 font-medium text-slate-900 dark:text-slate-100 max-w-[120px] leading-tight">
+                      <tr key={c.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60 hover:bg-[#F6F3EC]/50 dark:hover:bg-[#252D42]/50">
+                        <td className="px-2 py-2 font-medium text-[#232A3F] dark:text-[#EEF0F6] max-w-[120px] leading-tight">
                           {c.employeeName}
                         </td>
                         <td className="px-2 py-2 text-xs text-slate-600 dark:text-slate-300 leading-tight">{c.departmentName}</td>
@@ -302,7 +336,7 @@ export function CredentialingPage() {
             ) : (
               <table className="w-full text-sm text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-800/50">
+                  <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500 bg-[#F6F3EC]/70 dark:bg-[#141824]/70">
                     <th className="px-3.5 py-2.5">Employee</th>
                     <th className="px-3.5 py-2.5">Department</th>
                     <th className="px-3.5 py-2.5">Scope of Practice</th>
@@ -312,7 +346,7 @@ export function CredentialingPage() {
                 </thead>
                 <tbody>
                   {filteredPrivs.map((p: any) => (
-                    <tr key={p.id} className="border-b border-slate-100 dark:border-slate-800/60">
+                    <tr key={p.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60">
                       <td className="px-3.5 py-2.5 font-medium">{p.employeeName}</td>
                       <td className="px-3.5 py-2.5 text-xs text-slate-600 dark:text-slate-300">{p.departmentName}</td>
                       <td className="px-3.5 py-2.5">{p.privilege ?? p.scope}</td>

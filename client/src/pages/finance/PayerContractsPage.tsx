@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Clock, FileDown, FileText, Handshake, Pencil, Plus, Search, Trash2, Upload, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 import { downloadCsvFile, fmtCurrency, fmtDateOnly, fmtEnum, sortByNameAsc } from '../../lib/utils';
@@ -99,7 +100,7 @@ export function PayerContractsPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Payer / TPA Contracts</h1>
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Payer / TPA Contracts</h1>
           <p className="text-sm text-slate-500">Insurance agreements, SLA turnaround terms, co-pay/discount schedules, and structured rate cards.</p>
         </div>
         <div className="flex gap-2">
@@ -108,11 +109,50 @@ export function PayerContractsPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Card className="p-4 flex items-center gap-3"><Handshake className="h-5 w-5 text-blue-600" /><div><p className="text-xs text-slate-500">Total Contracts</p><p className="text-xl font-bold">{kpis.total}</p></div></Card>
-        <Card className="p-4 flex items-center gap-3"><CheckCircle2 className="h-5 w-5 text-emerald-600" /><div><p className="text-xs text-slate-500">Active</p><p className="text-xl font-bold text-emerald-600">{kpis.active}</p></div></Card>
-        <Card className="p-4 flex items-center gap-3"><Clock className="h-5 w-5 text-amber-600" /><div><p className="text-xs text-slate-500">Expiring ≤ 60d</p><p className="text-xl font-bold text-amber-600">{kpis.expiring}</p></div></Card>
-        <Card className="p-4 flex items-center gap-3"><XCircle className="h-5 w-5 text-rose-600" /><div><p className="text-xs text-slate-500">Expired</p><p className="text-xl font-bold text-rose-600">{kpis.expired}</p></div></Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          title="Total Contracts"
+          value={kpis.total}
+          icon={Handshake}
+          tone="sky"
+          loading={isLoading}
+          subtitle={`${providers.length} insurance providers`}
+          trendIcon="none"
+          onClick={() => setStatusFilter('')}
+        />
+        <KpiCard
+          title="Active"
+          value={kpis.active}
+          icon={CheckCircle2}
+          tone="lime"
+          loading={isLoading}
+          subtitle="In-force agreements"
+          progress={kpis.total > 0 ? Math.round((kpis.active / kpis.total) * 100) : 0}
+          trendIcon="none"
+          onClick={() => setStatusFilter('ACTIVE')}
+        />
+        <KpiCard
+          title="Expiring ≤ 60d"
+          value={kpis.expiring}
+          icon={Clock}
+          tone="butter"
+          loading={isLoading}
+          subtitle="Renewal review window"
+          badge={kpis.expiring > 0 ? { tone: 'warning', label: 'Renew' } : { tone: 'ok', label: 'Clear' }}
+          trendIcon="none"
+          onClick={() => setStatusFilter('EXPIRING')}
+        />
+        <KpiCard
+          title="Expired"
+          value={kpis.expired}
+          icon={XCircle}
+          tone="aqua"
+          loading={isLoading}
+          subtitle="Needs contract action"
+          badge={kpis.expired > 0 ? { tone: 'critical', label: 'Expired' } : undefined}
+          trendIcon="none"
+          onClick={() => setStatusFilter('EXPIRED')}
+        />
       </div>
 
       <Card className="p-4 space-y-3">
@@ -130,12 +170,12 @@ export function PayerContractsPage() {
         </div>
 
         <div className="overflow-x-auto">
-          {isLoading ? <p className="text-sm text-slate-500 py-6 text-center">Loading payer contracts...</p> : (
+          {isLoading ? <TableSkeleton rows={5} cols={5} /> : (
             <table className="w-full text-sm text-left border-collapse">
-              <thead><tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-900"><th className="px-3 py-2.5">Insurance Provider</th><th className="px-3 py-2.5">Contract / Fee Tier</th><th className="px-3 py-2.5">Commercial Terms</th><th className="px-3 py-2.5">Validity Window</th><th className="px-3 py-2.5">Contact / File</th><th className="px-3 py-2.5">Status</th><th className="px-3 py-2.5 text-right">Actions</th></tr></thead>
+              <thead><tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-900"><th className="px-3 py-2.5">Insurance Provider</th><th className="px-3 py-2.5">Contract / Fee Tier</th><th className="px-3 py-2.5">Commercial Terms</th><th className="px-3 py-2.5">Validity Window</th><th className="px-3 py-2.5">Contact / File</th><th className="px-3 py-2.5">Status</th><th className="px-3 py-2.5 text-right">Actions</th></tr></thead>
               <tbody>
                 {filtered.map((c) => (
-                  <tr key={c.id} className="border-b border-slate-100 dark:border-slate-800/70 align-top">
+                  <tr key={c.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/70 align-top">
                     <td className="px-3 py-2.5 font-semibold">{c.provider?.name ?? c.providerName ?? '—'}</td>
                     <td className="px-3 py-2.5">
                       <div className="font-medium">{c.name}</div>
@@ -201,7 +241,7 @@ export function PayerContractsPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Attach Signed Contract (PDF)</label>
-              <label className="flex items-center gap-2 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 px-3 py-2 text-xs cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900">
+              <label className="flex items-center gap-2 rounded-lg border border-dashed border-[#232A3F]/15 dark:border-[#EEF0F6]/15 px-3 py-2 text-xs cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900">
                 <Upload className="h-4 w-4 text-emerald-600" />
                 <span>{form.fileName || 'Click to choose contract PDF file...'}</span>
                 <input type="file" accept=".pdf,.doc,.docx" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) setForm({ ...form, fileName: f.name }); }} />
@@ -221,10 +261,10 @@ export function PayerContractsPage() {
               <span><strong>SLA:</strong> {rateTarget.slaTurnaroundDays} days</span>
             </div>
             <table className="w-full text-xs border-collapse">
-              <thead><tr className="border-b border-slate-200 dark:border-slate-700 text-slate-500"><th className="py-2 text-left">Service</th><th className="py-2 text-left">Category</th><th className="py-2 text-right">Standard (৳)</th><th className="py-2 text-right">Contracted (৳)</th></tr></thead>
+              <thead><tr className="border-b border-[#232A3F]/12 dark:border-[#EEF0F6]/12 text-slate-500"><th className="py-2 text-left">Service</th><th className="py-2 text-left">Category</th><th className="py-2 text-right">Standard (৳)</th><th className="py-2 text-right">Contracted (৳)</th></tr></thead>
               <tbody>
                 {rateRows.map((row, idx) => (
-                  <tr key={idx} className="border-b border-slate-100 dark:border-slate-800">
+                  <tr key={idx} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8">
                     <td className="py-1.5 pr-2"><Input className="py-1 text-xs" value={row.service} onChange={(e) => { const n = [...rateRows]; n[idx] = { ...row, service: e.target.value }; setRateRows(n); }} /></td>
                     <td className="py-1.5 pr-2">
                       <Select

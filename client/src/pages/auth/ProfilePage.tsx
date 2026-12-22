@@ -3,10 +3,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   Check,
+  Clock,
   Copy,
   Download,
   Eye,
   EyeOff,
+  KeyRound,
   Laptop,
   Mail,
   ShieldCheck,
@@ -14,7 +16,8 @@ import {
 import { useAuthStore } from '../../store/auth.store';
 import { apiFetch } from '../../lib/api';
 import { fmtDateTime, fmtEnum } from '../../lib/utils';
-import { Badge, Button, Card, Input } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard, buildSeriesFromDates } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { PhotoUploader } from '../../components/ui/PhotoUploader';
 import { useLanguage } from '../../i18n/LanguageContext';
@@ -304,17 +307,66 @@ export function ProfilePage() {
   return (
     <div className="space-y-6 max-w-4xl">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Profile &amp; Security</h1>
+        <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Profile &amp; Security</h1>
         <p className="text-sm text-slate-500">
           Manage your profile photo, contact details, email, password, two-factor authentication, and active sessions.
         </p>
       </div>
 
+      {/* Account & Security Snapshot */}
+      {(() => {
+        const rolesCount = user?.roles?.length ?? 1;
+        const primaryRole = fmtEnum(user?.roles?.[0] ?? 'SUPER_ADMIN');
+        const activeCount = sessions.filter((s) => s.isCurrent).length;
+        const pastCount = Math.max(0, sessions.length - activeCount);
+        const latestSession = sessions[0];
+        return (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <KpiCard
+              tone="sky"
+              title="Assigned Roles"
+              value={rolesCount}
+              icon={ShieldCheck}
+              subtitle={rolesCount === 1 ? primaryRole : `${primaryRole} + ${rolesCount - 1} more`}
+              trendIcon="none"
+            />
+            <KpiCard
+              tone="aqua"
+              title="Two-Factor Auth"
+              value={user?.twoFactorEnabled ? 'Enabled' : 'Disabled'}
+              icon={KeyRound}
+              subtitle={user?.twoFactorEnabled ? 'TOTP protection active' : 'Recommended for security'}
+              badge={user?.twoFactorEnabled ? { tone: 'ok', label: 'Protected' } : { tone: 'warning', label: 'Setup 2FA' }}
+              trendIcon="none"
+            />
+            <KpiCard
+              tone="lime"
+              title="Login Sessions"
+              value={sessions.length}
+              icon={Laptop}
+              subtitle={`${activeCount} current · ${pastCount} past`}
+              sparkData={buildSeriesFromDates(sessions, (s) => s.timestamp)}
+              trendIcon="activity"
+              loading={loadingSessions}
+            />
+            <KpiCard
+              tone="butter"
+              title="Latest Sign-In"
+              value={latestSession?.ipAddress || 'Active'}
+              icon={Clock}
+              subtitle={latestSession?.timestamp ? fmtDateTime(latestSession.timestamp) : 'Current session'}
+              trendIcon="none"
+              loading={loadingSessions}
+            />
+          </div>
+        );
+      })()}
+
       {/* Profile & Avatar Card */}
       <Card className="p-6 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8 pb-5">
           <div>
-            <p className="font-semibold text-slate-900 dark:text-white">
+            <p className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">
               {user?.firstName} {user?.lastName}
             </p>
             <p className="text-sm text-slate-500">{user?.email}</p>
@@ -372,7 +424,7 @@ export function ProfilePage() {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="font-semibold text-slate-900 dark:text-white">Two-Factor Authentication (2FA)</h2>
+                <h2 className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Two-Factor Authentication (2FA)</h2>
                 <Badge tone={user?.twoFactorEnabled ? 'emerald' : 'neutral'}>
                   {user?.twoFactorEnabled ? 'Enabled' : 'Disabled'}
                 </Badge>
@@ -405,7 +457,7 @@ export function ProfilePage() {
       <Card className="p-6 space-y-4">
         <div className="flex items-center gap-2">
           <Mail className="h-4 w-4 text-emerald-600" />
-          <h2 className="font-semibold text-slate-900 dark:text-white">Change Email Address</h2>
+          <h2 className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Change Email Address</h2>
         </div>
         <p className="text-xs text-slate-500">
           {isBn ? (
@@ -449,7 +501,7 @@ export function ProfilePage() {
 
       {/* Change Password */}
       <Card className="p-6 space-y-4">
-        <h2 className="font-semibold text-slate-900 dark:text-white">Change Password</h2>
+        <h2 className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Change Password</h2>
         <form onSubmit={changePassword} className="space-y-3">
           <div>
             <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Current Password</label>
@@ -544,17 +596,17 @@ export function ProfilePage() {
       <Card className="p-6 space-y-4">
         <div className="flex items-center gap-2">
           <Laptop className="h-4 w-4 text-emerald-600" />
-          <h2 className="font-semibold text-slate-900 dark:text-white">Active Sessions &amp; Login History</h2>
+          <h2 className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Active Sessions &amp; Login History</h2>
         </div>
         {loadingSessions ? (
-          <p className="text-sm text-slate-500">Loading login history...</p>
+          <TableSkeleton rows={5} cols={5} />
         ) : sessions.length === 0 ? (
           <p className="text-sm text-slate-500">No session history recorded yet.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-900/50">
+                <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500 bg-[#F6F3EC]/70 dark:bg-[#141824]/70">
                   <th className="px-3 py-2">Device / Client</th>
                   <th className="px-3 py-2">Event</th>
                   <th className="px-3 py-2">IP Address</th>
@@ -564,8 +616,8 @@ export function ProfilePage() {
               </thead>
               <tbody>
                 {sessions.map((s) => (
-                  <tr key={s.id} className="border-b border-slate-100 dark:border-slate-800/60">
-                    <td className="px-3 py-2.5 font-medium text-slate-900 dark:text-white">{s.device}</td>
+                  <tr key={s.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60">
+                    <td className="px-3 py-2.5 font-medium text-[#232A3F] dark:text-[#EEF0F6]">{s.device}</td>
                     <td className="px-3 py-2.5">
                       <Badge tone={s.action === 'LOGIN' ? 'blue' : 'neutral'}>{fmtEnum(s.action)}</Badge>
                     </td>
@@ -603,7 +655,7 @@ export function ProfilePage() {
                 <div>
                   <p className="text-xs font-semibold uppercase text-slate-500 mb-1">{t('Manual Setup Key')}</p>
                   <div className="flex items-center gap-2">
-                    <code className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-mono tracking-wider break-all">
+                    <code className="flex-1 rounded-lg border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-mono tracking-wider break-all">
                       {twoFaSetup.secret}
                     </code>
                     <Button
@@ -653,7 +705,7 @@ export function ProfilePage() {
                 {twoFaSetup.backupCodes.map((code) => (
                   <code
                     key={code}
-                    className="rounded border border-amber-200 dark:border-amber-800 bg-white dark:bg-slate-900 px-2 py-1 text-center text-xs font-mono"
+                    className="rounded border border-amber-200 dark:border-amber-800 bg-[#FFFFFF] dark:bg-[#1D2334] px-2 py-1 text-center text-xs font-mono"
                   >
                     {code}
                   </code>

@@ -4,7 +4,9 @@ import {
   BookOpen,
   CheckCircle2,
   ClipboardCheck,
+  Clock,
   Download,
+  GraduationCap,
   Plus,
   RefreshCw,
   Search,
@@ -13,7 +15,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, CardGridSkeleton, Input, Select } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 import { downloadCsvFile, fmtDateOnly, fmtDateTime, sortByNameAsc } from '../../lib/utils';
@@ -153,8 +156,8 @@ export function PatientEducationPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Patient Education Library</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold tracking-tight text-[#232A3F] dark:text-[#EEF0F6]">Patient Education Library</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Clinician-reviewed guides for post-op recovery, diabetes diet, asthma inhalers, and prenatal care with multilingual patient assignment tracking.
           </p>
         </div>
@@ -172,44 +175,67 @@ export function PatientEducationPage() {
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Total Resources</p>
-          <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100 mt-1">{summary.totalResources ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5 tabular-nums">{summary.languagesCount ?? 0} languages</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Clinician Approved</p>
-          <p className="text-2xl font-bold tabular-nums text-emerald-600 mt-1">{summary.approvedCount ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5">Ready for handout</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">In Review / Draft</p>
-          <p className={`text-2xl font-bold tabular-nums mt-1 ${(summary.inReviewCount ?? 0) > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
-            {summary.inReviewCount ?? 0}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5">Awaiting sign-off</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Patient Assignments</p>
-          <p className="text-2xl font-bold tabular-nums text-indigo-600 mt-1">{(summary.totalAssigned ?? 0).toLocaleString()}</p>
-          <p className="text-xs text-slate-500 mt-0.5">Total handouts sent</p>
-        </Card>
-        <Card className="p-4 col-span-2 lg:col-span-1">
-          <p className="text-xs font-medium text-slate-500">Avg Completion</p>
-          <p className="text-2xl font-bold tabular-nums text-emerald-600 mt-1">{summary.avgCompletionPct ?? 0}%</p>
-          <p className="text-xs text-slate-500 mt-0.5">Read / watched rate</p>
-        </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+        <KpiCard
+          title="Total Resources"
+          value={summary.totalResources ?? 0}
+          icon={BookOpen}
+          tone="sky"
+          subtitle={`${summary.languagesCount ?? 0} ${summary.languagesCount === 1 ? 'language' : 'languages'}`}
+          onClick={() => { setTab('library'); setStatusFilter('ALL'); }}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Clinician Approved"
+          value={summary.approvedCount ?? 0}
+          icon={CheckCircle2}
+          tone="aqua"
+          subtitle="Ready for handout"
+          onClick={() => { setTab('library'); setStatusFilter('Approved'); }}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="In Review / Draft"
+          value={summary.inReviewCount ?? 0}
+          icon={Clock}
+          tone="butter"
+          subtitle="Awaiting sign-off"
+          badge={
+            (summary.inReviewCount ?? 0) > 0
+              ? { tone: 'warning', label: 'Pending' }
+              : { tone: 'ok', label: 'All clear' }
+          }
+          onClick={() => { setTab('library'); setStatusFilter('In Review'); }}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Patient Assignments"
+          value={(summary.totalAssigned ?? 0).toLocaleString()}
+          icon={Send}
+          tone="sky"
+          subtitle="Total handouts sent"
+          onClick={() => setTab('assignments')}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Avg Completion"
+          value={`${summary.avgCompletionPct ?? 0}%`}
+          icon={GraduationCap}
+          tone="lime"
+          subtitle="Read / watched rate"
+          progress={summary.avgCompletionPct ?? 0}
+          loading={isLoading}
+        />
       </div>
 
       {/* Tabs & Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800/80">
+        <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#F6F3EC] dark:bg-[#141824] border border-[#232A3F]/8 dark:border-[#EEF0F6]/8">
           <button
             type="button"
             onClick={() => setTab('library')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap shrink-0 ${
-              tab === 'library' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-400'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-full transition whitespace-nowrap shrink-0 ${
+              tab === 'library' ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm' : 'text-slate-600 dark:text-slate-400'
             }`}
           >
             Content Library ({items.length})
@@ -217,8 +243,8 @@ export function PatientEducationPage() {
           <button
             type="button"
             onClick={() => setTab('assignments')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap shrink-0 ${
-              tab === 'assignments' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-400'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-full transition whitespace-nowrap shrink-0 ${
+              tab === 'assignments' ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm' : 'text-slate-600 dark:text-slate-400'
             }`}
           >
             Patient Assignments ({assignments.length})
@@ -264,7 +290,7 @@ export function PatientEducationPage() {
           <Button variant="secondary" onClick={() => refetch()}>Retry</Button>
         </Card>
       ) : isLoading ? (
-        <Card className="p-10 text-center text-sm text-slate-500">Loading education library...</Card>
+        <CardGridSkeleton count={4} />
       ) : tab === 'library' ? (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
           {filteredItems.length === 0 ? (
@@ -274,7 +300,7 @@ export function PatientEducationPage() {
             return (
               <Card key={r.id} className="p-4 flex flex-col gap-3">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 shrink-0">
+                  <div className="p-2 rounded-lg bg-[#F6F3EC] dark:bg-[#141824] text-slate-700 dark:text-slate-200 shrink-0">
                     <Icon className="h-4 w-4" />
                   </div>
                   <div className="flex items-center gap-1.5 flex-wrap justify-end">
@@ -285,22 +311,22 @@ export function PatientEducationPage() {
 
                 <div>
                   <p className="text-[11px] text-slate-500">{r.topic}</p>
-                  <h3 className="font-semibold text-sm text-slate-900 dark:text-slate-100 mt-0.5 line-clamp-2">{r.title}</h3>
+                  <h3 className="font-semibold text-sm text-[#232A3F] dark:text-[#EEF0F6] mt-0.5 line-clamp-2">{r.title}</h3>
                   <p className="text-xs text-slate-500 mt-1 line-clamp-2">{r.summary}</p>
                 </div>
 
                 <div className="flex flex-wrap gap-1">
                   {(r.languages ?? []).map((lang: string) => (
-                    <span key={lang} className="text-[11px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                    <span key={lang} className="text-[11px] px-2 py-0.5 rounded bg-[#F6F3EC] dark:bg-[#141824] text-slate-600 dark:text-slate-300">
                       {lang}
                     </span>
                   ))}
-                  <span className="text-[11px] px-2 py-0.5 rounded bg-slate-50 dark:bg-slate-800/50 text-slate-500">
+                  <span className="text-[11px] px-2 py-0.5 rounded bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-slate-500">
                     {r.durationLabel}
                   </span>
                 </div>
 
-                <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 text-xs space-y-1.5 mt-auto">
+                <div className="pt-2.5 border-t border-[#232A3F]/8 dark:border-[#EEF0F6]/8 text-xs space-y-1.5 mt-auto">
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="text-slate-500 truncate">{r.reviewedBy}</span>
                     <span className="text-slate-400 tabular-nums shrink-0">{fmtDateOnly(r.reviewedAt)}</span>
@@ -339,7 +365,7 @@ export function PatientEducationPage() {
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-xs table-auto">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-[11px] text-slate-500 uppercase">
+              <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-[11px] text-slate-500 uppercase">
                 <tr>
                   <th className="px-3 py-2.5 text-left font-medium">Patient</th>
                   <th className="px-3 py-2.5 text-left font-medium">Guide</th>
@@ -350,15 +376,15 @@ export function PatientEducationPage() {
                   <th className="px-3 py-2.5 text-left font-medium">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                 {filteredAssignments.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="px-4 py-8 text-center text-slate-500">No patient assignments match your filters.</td>
                   </tr>
                 ) : filteredAssignments.map((a) => (
-                  <tr key={a.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                  <tr key={a.id} className="hover:bg-[#F6F3EC]/50 dark:hover:bg-[#252D42]/50">
                     <td className="px-3 py-2.5 whitespace-nowrap">
-                      <p className="font-semibold text-slate-900 dark:text-slate-100">{a.patientName}</p>
+                      <p className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">{a.patientName}</p>
                     </td>
                     <td className="px-3 py-2.5 max-w-[260px] truncate text-slate-800 dark:text-slate-200">{a.resourceTitle}</td>
                     <td className="px-3 py-2.5 whitespace-nowrap"><Badge tone={FORMAT_TONE[a.format] ?? 'blue'}>{a.format}</Badge></td>

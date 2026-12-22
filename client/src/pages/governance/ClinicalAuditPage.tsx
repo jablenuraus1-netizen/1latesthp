@@ -12,14 +12,19 @@ import {
   YAxis,
 } from 'recharts';
 import {
+  AlertTriangle,
   ClipboardCheck,
   Download,
+  FileSearch,
+  ListChecks,
   Plus,
   Search,
+  Target,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { downloadCsvFile, fmtDateOnly, fmtEnum } from '../../lib/utils';
 
@@ -239,8 +244,8 @@ export function ClinicalAuditPage() {
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Clinical Audit &amp; Research</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold tracking-tight text-[#232A3F] dark:text-[#EEF0F6]">Clinical Audit &amp; Research</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Evidence-based clinical compliance reviews, sample size vs. target tracking, severity findings, and linked corrective action plans.
           </p>
         </div>
@@ -258,43 +263,68 @@ export function ClinicalAuditPage() {
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Avg Compliance</p>
-          <p className={`text-2xl font-bold tabular-nums mt-1 ${(summary.avgCompliance ?? 0) >= (summary.avgTarget ?? 90) ? 'text-emerald-600' : 'text-amber-600'}`}>
-            {summary.avgCompliance ?? 0}%
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5 tabular-nums">Target benchmark {summary.avgTarget ?? 90}%</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Audits Completed</p>
-          <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100 mt-1">{summary.totalAudits ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5 tabular-nums">{summary.compliantCount ?? 0} meeting target</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Cases Sampled</p>
-          <p className="text-2xl font-bold tabular-nums text-indigo-600 mt-1">{summary.totalCasesSampled ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5">Charts &amp; bedside observations</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Critical / Major Findings</p>
-          <p className={`text-2xl font-bold tabular-nums mt-1 ${(summary.criticalFindings ?? 0) > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-            {summary.criticalFindings ?? 0}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5 tabular-nums">{summary.actionRequiredCount ?? 0} action required</p>
-        </Card>
-        <Card className="p-4 col-span-2 lg:col-span-1">
-          <p className="text-xs font-medium text-slate-500">Open Action Plans</p>
-          <p className="text-2xl font-bold tabular-nums text-amber-600 mt-1">{summary.openActionPlans ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5">Of {actionPlans.length} linked plans</p>
-        </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+        <KpiCard
+          title="Avg Compliance"
+          value={`${summary.avgCompliance ?? 0}%`}
+          icon={Target}
+          tone="aqua"
+          subtitle={`Target benchmark ${summary.avgTarget ?? 90}%`}
+          progress={summary.avgCompliance ?? 0}
+          progressLabel={`${summary.avgCompliance ?? 0}% vs ${summary.avgTarget ?? 90}%`}
+          badge={
+            (summary.avgCompliance ?? 0) >= (summary.avgTarget ?? 90)
+              ? { tone: 'ok', label: 'On Target' }
+              : { tone: 'warning', label: 'Below Target' }
+          }
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Audits Completed"
+          value={summary.totalAudits ?? 0}
+          icon={ClipboardCheck}
+          tone="sky"
+          subtitle={`${summary.compliantCount ?? 0} meeting target`}
+          onClick={() => setTab('audits')}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Cases Sampled"
+          value={summary.totalCasesSampled ?? 0}
+          icon={FileSearch}
+          tone="lime"
+          subtitle="Charts & bedside observations"
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Critical / Major"
+          value={summary.criticalFindings ?? 0}
+          icon={AlertTriangle}
+          tone="butter"
+          subtitle={`${summary.actionRequiredCount ?? 0} action required`}
+          badge={
+            (summary.criticalFindings ?? 0) > 0
+              ? { tone: 'critical', label: 'Findings' }
+              : { tone: 'ok', label: 'Clear' }
+          }
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Open Action Plans"
+          value={summary.openActionPlans ?? 0}
+          icon={ListChecks}
+          tone="butter"
+          subtitle={`Of ${actionPlans.length} linked plans`}
+          onClick={() => setTab('actions')}
+          loading={isLoading}
+        />
       </div>
 
       {/* Chart: Sample Size vs Target % Compliance */}
       <Card className="p-4">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div>
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Sample Size vs. Compliance Against Target</h2>
+            <h2 className="text-sm font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Sample Size vs. Compliance Against Target</h2>
             <p className="text-xs text-slate-500">Observed chart/case sample volume (bars) paired with actual compliance % and institutional target %.</p>
           </div>
           <span className="text-xs text-slate-500 tabular-nums">{chartData.length} active audit {chartData.length === 1 ? 'cycle' : 'cycles'}</span>
@@ -310,7 +340,7 @@ export function ClinicalAuditPage() {
                 <YAxis yAxisId="left" tick={{ fontSize: 11, fill: '#64748b' }} label={{ value: 'Cases', angle: -90, position: 'insideLeft', style: { fontSize: 10, fill: '#64748b' } }} />
                 <YAxis yAxisId="right" orientation="right" domain={[50, 100]} tick={{ fontSize: 11, fill: '#64748b' }} unit="%" />
                 <Tooltip
-                  contentStyle={{ borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 12 }}
+                  contentStyle={{ fontSize: 12 }}
                   formatter={(value: any, name: string) => [name === 'Sample Size' ? `${value} cases` : `${value}%`, name]}
                 />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
@@ -325,12 +355,12 @@ export function ClinicalAuditPage() {
 
       {/* Tabs & Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800/80">
+        <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#F6F3EC] dark:bg-[#141824] border border-[#232A3F]/8 dark:border-[#EEF0F6]/8">
           <button
             type="button"
             onClick={() => setTab('audits')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap shrink-0 ${
-              tab === 'audits' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-400'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-full transition whitespace-nowrap shrink-0 ${
+              tab === 'audits' ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm' : 'text-slate-600 dark:text-slate-400'
             }`}
           >
             Audit Cycles ({audits.length})
@@ -338,8 +368,8 @@ export function ClinicalAuditPage() {
           <button
             type="button"
             onClick={() => setTab('actions')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap shrink-0 ${
-              tab === 'actions' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-400'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-full transition whitespace-nowrap shrink-0 ${
+              tab === 'actions' ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm' : 'text-slate-600 dark:text-slate-400'
             }`}
           >
             Action Plans ({actionPlans.length})
@@ -381,12 +411,12 @@ export function ClinicalAuditPage() {
           <Button variant="secondary" onClick={() => refetch()}>Retry</Button>
         </Card>
       ) : isLoading ? (
-        <Card className="p-10 text-center text-sm text-slate-500">Loading clinical audit dashboard...</Card>
+        <Card className="overflow-hidden"><TableSkeleton rows={5} cols={5} /></Card>
       ) : tab === 'audits' ? (
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm table-auto">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-500 uppercase">
+              <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-xs text-slate-500 uppercase">
                 <tr>
                   <th className="px-4 py-3 text-left font-medium">Audit &amp; Topic</th>
                   <th className="px-3 py-3 text-left font-medium">Department</th>
@@ -398,7 +428,7 @@ export function ClinicalAuditPage() {
                   <th className="px-4 py-3 text-right font-medium">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                 {filteredAudits.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="px-4 py-8 text-center text-slate-500">
@@ -406,12 +436,12 @@ export function ClinicalAuditPage() {
                     </td>
                   </tr>
                 ) : filteredAudits.map((a) => (
-                  <tr key={a.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                  <tr key={a.id} className="hover:bg-[#F6F3EC]/50 dark:hover:bg-[#252D42]/50">
                     <td className="px-4 py-3">
                       <div className="flex items-start gap-2">
                         <ClipboardCheck className="h-4 w-4 text-slate-400 mt-0.5 shrink-0" />
                         <div className="min-w-0">
-                          <p className="font-medium text-slate-900 dark:text-slate-100">{a.topic}</p>
+                          <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">{a.topic}</p>
                           <p className="text-xs text-slate-500 tabular-nums">
                             Lead: {a.leadAuditor}
                           </p>
@@ -420,7 +450,7 @@ export function ClinicalAuditPage() {
                     </td>
                     <td className="px-3 py-3 whitespace-nowrap text-slate-700 dark:text-slate-300">{a.department}</td>
                     <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums">
-                      <span className="font-medium text-slate-900 dark:text-slate-100">{a.compliantCases}/{a.sampleSize}</span>
+                      <span className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">{a.compliantCases}/{a.sampleSize}</span>
                     </td>
                     <td className="px-3 py-3 min-w-[140px]">
                       <div className="flex items-center justify-between text-xs tabular-nums mb-1">
@@ -429,7 +459,7 @@ export function ClinicalAuditPage() {
                         </span>
                         <span className="text-slate-400">Target {a.targetPct}%</span>
                       </div>
-                      <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                      <div className="h-1.5 w-full rounded-full bg-[#F6F3EC] dark:bg-[#141824] overflow-hidden">
                         <div
                           className={a.compliance >= a.targetPct ? 'bg-emerald-500 h-full' : a.variancePct >= -5 ? 'bg-amber-500 h-full' : 'bg-rose-500 h-full'}
                           style={{ width: `${Math.min(100, Math.max(0, a.compliance))}%` }}
@@ -472,7 +502,7 @@ export function ClinicalAuditPage() {
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm table-auto">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-500 uppercase">
+              <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-xs text-slate-500 uppercase">
                 <tr>
                   <th className="px-4 py-3 text-left font-medium">Action Plan</th>
                   <th className="px-3 py-3 text-left font-medium">Linked Audit</th>
@@ -483,7 +513,7 @@ export function ClinicalAuditPage() {
                   <th className="px-4 py-3 text-right font-medium">Update</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                 {filteredActions.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
@@ -491,9 +521,9 @@ export function ClinicalAuditPage() {
                     </td>
                   </tr>
                 ) : filteredActions.map((act) => (
-                  <tr key={act.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                  <tr key={act.id} className="hover:bg-[#F6F3EC]/50 dark:hover:bg-[#252D42]/50">
                     <td className="px-4 py-3">
-                      <p className="font-medium text-slate-900 dark:text-slate-100">{act.title}</p>
+                      <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">{act.title}</p>
                       {act.notes && <p className="text-xs text-slate-500 mt-0.5">{act.notes}</p>}
                     </td>
                     <td className="px-3 py-3 whitespace-nowrap text-xs">
@@ -541,34 +571,34 @@ export function ClinicalAuditPage() {
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div>
                 <p className="text-slate-500">Department</p>
-                <p className="font-medium text-slate-900 dark:text-slate-100 mt-0.5">{selectedAudit.department}</p>
+                <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">{selectedAudit.department}</p>
               </div>
               <div>
                 <p className="text-slate-500">Lead Auditor</p>
-                <p className="font-medium text-slate-900 dark:text-slate-100 mt-0.5">{selectedAudit.leadAuditor}</p>
+                <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">{selectedAudit.leadAuditor}</p>
               </div>
               <div>
                 <p className="text-slate-500">Sample Size</p>
-                <p className="font-medium tabular-nums text-slate-900 dark:text-slate-100 mt-0.5">
+                <p className="font-medium tabular-nums text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">
                   {selectedAudit.compliantCases} / {selectedAudit.sampleSize} compliant
                 </p>
               </div>
               <div>
                 <p className="text-slate-500">Compliance vs Target</p>
-                <p className="font-semibold tabular-nums text-slate-900 dark:text-slate-100 mt-0.5">
+                <p className="font-semibold tabular-nums text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">
                   {selectedAudit.compliance}% (Target {selectedAudit.targetPct}%)
                 </p>
               </div>
               <div>
                 <p className="text-slate-500">Audited On</p>
-                <p className="font-medium tabular-nums text-slate-900 dark:text-slate-100 mt-0.5">{fmtDateOnly(selectedAudit.auditedAt)}</p>
+                <p className="font-medium tabular-nums text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">{fmtDateOnly(selectedAudit.auditedAt)}</p>
               </div>
               <div>
                 <p className="text-slate-500">Next Review Date</p>
-                <p className="font-medium tabular-nums text-slate-900 dark:text-slate-100 mt-0.5">{fmtDateOnly(selectedAudit.reviewDate)}</p>
+                <p className="font-medium tabular-nums text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">{fmtDateOnly(selectedAudit.reviewDate)}</p>
               </div>
             </div>
-            <div className="pt-3 border-t border-slate-200 dark:border-slate-800">
+            <div className="pt-3 border-t border-[#232A3F]/10 dark:border-[#EEF0F6]/10">
               <p className="text-xs font-medium text-slate-500 mb-1">Audit Findings Summary</p>
               <p className="text-slate-700 dark:text-slate-300 leading-relaxed">{selectedAudit.findingsSummary}</p>
             </div>

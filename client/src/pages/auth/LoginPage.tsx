@@ -53,7 +53,7 @@ export function LoginPage() {
       <Card className="w-full max-w-md p-8 space-y-6">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#7FD1C3] text-[#232A3F]">
               <Activity className="h-6 w-6" />
             </div>
             <div className="min-w-0">
@@ -78,7 +78,7 @@ export function LoginPage() {
             {loading ? t('Signing in...') : t('Sign In')}
           </Button>
         </form>
-        <div className="rounded-lg bg-slate-100 dark:bg-slate-800 p-3 space-y-2 text-xs text-slate-600 dark:text-slate-300">
+        <div className="rounded-lg bg-[#F6F3EC] dark:bg-[#141824] p-3 space-y-2 text-xs text-slate-600 dark:text-slate-300">
           <div>
             {t('Demo password:')} <span className="font-mono" data-no-translate="true">Admin@123</span>
           </div>
@@ -93,7 +93,7 @@ export function LoginPage() {
                 key={demo.email}
                 type="button"
                 onClick={() => quickFill(demo.email)}
-                className="rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-left font-medium hover:border-emerald-500 transition whitespace-nowrap truncate"
+                className="rounded border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 bg-[#FFFFFF] dark:bg-[#1D2334] px-2.5 py-1 text-left font-medium hover:border-emerald-500 transition whitespace-nowrap truncate"
               >
                 {demo.label}
               </button>

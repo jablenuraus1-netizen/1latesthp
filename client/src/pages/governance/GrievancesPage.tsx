@@ -14,16 +14,21 @@ import {
 } from 'recharts';
 import {
   AlertTriangle,
+  CheckCircle2,
   Clock,
   Download,
   MessageSquarePlus,
+  MessageSquareWarning,
   Plus,
   Search,
+  ShieldAlert,
   Star,
+  TrendingUp,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { downloadCsvFile, fmtDateOnly, fmtDateTime, fmtEnum, sortByNameAsc } from '../../lib/utils';
 import { HOSPITAL_DEPARTMENT_NAMES } from '../../lib/options';
@@ -172,8 +177,8 @@ export function GrievancesPage() {
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Grievances &amp; Feedback</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Grievances &amp; Feedback</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Patient &amp; family complaint intake, SLA escalation tracking, resolution notes, and Net Promoter Score (NPS) analytics.
           </p>
         </div>
@@ -191,43 +196,67 @@ export function GrievancesPage() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Active Cases</p>
-          <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100 mt-1">
-            {(summary.open ?? 0) + (summary.investigating ?? 0) + (summary.escalated ?? 0)}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5">{summary.open ?? 0} open · {summary.investigating ?? 0} reviewing</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">SLA Breached</p>
-          <p className={`text-2xl font-bold tabular-nums mt-1 ${(summary.slaBreached ?? 0) > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-            {summary.slaBreached ?? 0}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5">Action required</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Escalated</p>
-          <p className="text-2xl font-bold tabular-nums text-orange-600 mt-1">{summary.escalated ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5">Leadership review</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Resolved</p>
-          <p className="text-2xl font-bold tabular-nums text-emerald-600 mt-1">{summary.resolved ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5">Of {summary.totalGrievances ?? 0} logged</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Net Promoter Score</p>
-          <p className={`text-2xl font-bold tabular-nums mt-1 ${nps.npsScore >= 30 ? 'text-emerald-600' : nps.npsScore >= 0 ? 'text-amber-600' : 'text-rose-600'}`}>
-            {nps.npsScore > 0 ? `+${nps.npsScore}` : nps.npsScore}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5">{nps.totalResponses} {nps.totalResponses === 1 ? 'response' : 'responses'}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Avg Satisfaction</p>
-          <p className="text-2xl font-bold tabular-nums text-blue-600 mt-1">{nps.avgRating} / 5</p>
-          <p className="text-xs text-slate-500 mt-0.5">{nps.promoterPct}% promoters</p>
-        </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
+        <KpiCard
+          title="Active Cases"
+          value={(summary.open ?? 0) + (summary.investigating ?? 0) + (summary.escalated ?? 0)}
+          icon={MessageSquareWarning}
+          tone="sky"
+          subtitle={`${summary.open ?? 0} open · ${summary.investigating ?? 0} reviewing`}
+          onClick={() => { setTab('queue'); setStatusFilter('OPEN'); }}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="SLA Breached"
+          value={summary.slaBreached ?? 0}
+          icon={AlertTriangle}
+          tone="butter"
+          subtitle="Action required"
+          badge={
+            (summary.slaBreached ?? 0) > 0
+              ? { tone: 'critical', label: 'Breached' }
+              : { tone: 'ok', label: 'On Time' }
+          }
+          onClick={() => { setTab('queue'); setStatusFilter('ALL'); }}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Escalated"
+          value={summary.escalated ?? 0}
+          icon={ShieldAlert}
+          tone="butter"
+          subtitle="Leadership review"
+          onClick={() => { setTab('queue'); setStatusFilter('ESCALATED'); }}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Resolved"
+          value={summary.resolved ?? 0}
+          icon={CheckCircle2}
+          tone="aqua"
+          subtitle={`Of ${summary.totalGrievances ?? 0} logged`}
+          onClick={() => { setTab('queue'); setStatusFilter('RESOLVED'); }}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Net Promoter Score"
+          value={nps.npsScore > 0 ? `+${nps.npsScore}` : nps.npsScore}
+          icon={TrendingUp}
+          tone="lime"
+          subtitle={`${nps.totalResponses} ${nps.totalResponses === 1 ? 'response' : 'responses'}`}
+          onClick={() => setTab('feedback')}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Avg Satisfaction"
+          value={`${nps.avgRating} / 5`}
+          icon={Star}
+          tone="sky"
+          subtitle={`${nps.promoterPct}% promoters`}
+          progress={Math.min(100, Math.round((Number(nps.avgRating ?? 0) / 5) * 100))}
+          onClick={() => setTab('feedback')}
+          loading={isLoading}
+        />
       </div>
 
       {/* Charts Row */}
@@ -235,14 +264,14 @@ export function GrievancesPage() {
         <Card className="p-5">
           <div className="flex items-start justify-between gap-2 mb-3">
             <div>
-              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">NPS &amp; Patient Satisfaction Trend</h2>
+              <h2 className="text-base font-semibold text-[#232A3F] dark:text-[#EEF0F6]">NPS &amp; Patient Satisfaction Trend</h2>
               <p className="text-xs text-slate-500">6-month rolling score with promoter breakdown</p>
             </div>
             <div className="text-right text-xs text-slate-500 tabular-nums shrink-0">
               <span className="text-emerald-600 font-medium">{nps.promoterPct}% Promoters</span> · {nps.passivePct}% Passives · <span className="text-rose-600 font-medium">{nps.detractorPct}% Detractors</span>
             </div>
           </div>
-          <div className="h-2 w-full rounded-full overflow-hidden flex mb-4 bg-slate-100 dark:bg-slate-800">
+          <div className="h-2 w-full rounded-full overflow-hidden flex mb-4 bg-[#F6F3EC] dark:bg-[#141824]">
             <div className="bg-emerald-500" style={{ width: `${nps.promoterPct}%` }} title={`Promoters ${nps.promoterPct}%`} />
             <div className="bg-amber-400" style={{ width: `${nps.passivePct}%` }} title={`Passives ${nps.passivePct}%`} />
             <div className="bg-rose-500" style={{ width: `${nps.detractorPct}%` }} title={`Detractors ${nps.detractorPct}%`} />
@@ -265,7 +294,7 @@ export function GrievancesPage() {
 
         <Card className="p-5">
           <div className="mb-3">
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Complaints by Category</h2>
+            <h2 className="text-base font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Complaints by Category</h2>
             <p className="text-xs text-slate-500">Active vs resolved case volume across service lines</p>
           </div>
           <div className="h-[248px]">
@@ -286,12 +315,12 @@ export function GrievancesPage() {
 
       {/* Tabs & Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800/80">
+        <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#F6F3EC] dark:bg-[#141824] border border-[#232A3F]/8 dark:border-[#EEF0F6]/8">
           <button
             type="button"
             onClick={() => setTab('queue')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap shrink-0 ${
-              tab === 'queue' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-400'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-full transition whitespace-nowrap shrink-0 ${
+              tab === 'queue' ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm' : 'text-slate-600 dark:text-slate-400'
             }`}
           >
             Grievance Queue ({grievances.length})
@@ -299,8 +328,8 @@ export function GrievancesPage() {
           <button
             type="button"
             onClick={() => setTab('feedback')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap shrink-0 ${
-              tab === 'feedback' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-400'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-full transition whitespace-nowrap shrink-0 ${
+              tab === 'feedback' ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm' : 'text-slate-600 dark:text-slate-400'
             }`}
           >
             Patient Feedback ({feedback.length})
@@ -336,12 +365,12 @@ export function GrievancesPage() {
       </div>
 
       {isLoading ? (
-        <Card className="p-10 text-center text-sm text-slate-500">Loading grievance &amp; feedback data...</Card>
+        <Card className="overflow-hidden"><TableSkeleton rows={5} cols={5} /></Card>
       ) : tab === 'queue' ? (
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-[10px] text-slate-500 uppercase">
+              <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-[10px] text-slate-500 uppercase">
                 <tr>
                   <th className="text-left px-2.5 py-2.5 font-medium">Case &amp; Reporter</th>
                   <th className="text-left px-2.5 py-2.5 font-medium">Category &amp; Severity</th>
@@ -352,11 +381,11 @@ export function GrievancesPage() {
                   <th className="text-right px-2.5 py-2.5 font-medium">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                 {filtered.map((g) => (
-                  <tr key={g.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                  <tr key={g.id} className="hover:bg-[#F6F3EC]/60 dark:hover:bg-[#252D42]/60">
                     <td className="px-2.5 py-2.5 align-top whitespace-nowrap">
-                      <p className="font-medium text-slate-900 dark:text-slate-100">{g.reporterName}</p>
+                      <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">{g.reporterName}</p>
                       <p className="text-[11px] text-slate-500">{fmtEnum(g.reporterType)} · Via {fmtEnum(g.source)}</p>
                     </td>
                     <td className="px-2.5 py-2.5 align-top whitespace-nowrap space-y-1">
@@ -364,7 +393,7 @@ export function GrievancesPage() {
                       <div><Badge tone={SEVERITY_TONE[g.severity] ?? 'neutral'}>{fmtEnum(g.severity)}</Badge></div>
                     </td>
                     <td className="px-2.5 py-2.5 align-top min-w-[175px]">
-                      <p className="text-slate-900 dark:text-slate-100">{g.summary}</p>
+                      <p className="text-[#232A3F] dark:text-[#EEF0F6]">{g.summary}</p>
                       {g.resolution && (
                         <p className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-1">Resolution: {g.resolution}</p>
                       )}
@@ -407,7 +436,7 @@ export function GrievancesPage() {
               <div className="space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="font-medium text-sm text-slate-900 dark:text-slate-100">{f.patientName}</p>
+                    <p className="font-medium text-sm text-[#232A3F] dark:text-[#EEF0F6]">{f.patientName}</p>
                     <p className="text-xs text-slate-500">{f.department} · {f.channel}</p>
                   </div>
                   <Badge tone={f.npsSegment === 'PROMOTER' ? 'emerald' : f.npsSegment === 'PASSIVE' ? 'amber' : 'rose'}>
@@ -422,7 +451,7 @@ export function GrievancesPage() {
                 </div>
                 <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">{f.comment || 'No additional comment left.'}</p>
               </div>
-              <p className="text-[11px] text-slate-400 tabular-nums pt-2 border-t border-slate-100 dark:border-slate-800">
+              <p className="text-[11px] text-slate-400 tabular-nums pt-2 border-t border-[#232A3F]/8 dark:border-[#EEF0F6]/8">
                 Submitted {fmtDateOnly(f.createdAt)}
               </p>
             </Card>
@@ -508,13 +537,13 @@ export function GrievancesPage() {
       {selected && (
         <QuickModal title={`Manage Grievance · ${selected.caseCode}`} size="lg" onClose={() => setSelected(null)}>
           <div className="space-y-4">
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 text-xs space-y-1">
+            <div className="rounded-2xl border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 p-3 text-xs space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone={CATEGORY_TONE[selected.category] ?? 'blue'}>{selected.category}</Badge>
                 <Badge tone={SEVERITY_TONE[selected.severity] ?? 'neutral'}>{fmtEnum(selected.severity)}</Badge>
                 <span className="text-slate-500">Logged {fmtDateTime(selected.createdAt)} · SLA: {formatSlaText(selected)}</span>
               </div>
-              <p className="text-sm text-slate-900 dark:text-slate-100 pt-1">{selected.summary}</p>
+              <p className="text-sm text-[#232A3F] dark:text-[#EEF0F6] pt-1">{selected.summary}</p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>

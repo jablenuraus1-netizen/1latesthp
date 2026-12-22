@@ -1,31 +1,59 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2, Clock, FileDown, FlaskConical, Plus, Search, Zap } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ClipboardEdit,
+  Clock,
+  FileDown,
+  FlaskConical,
+  Plus,
+  Zap,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Input, Select } from '../../components/ui/Primitives';
+import { KpiCard, buildSeriesFromDates } from '../../components/ui/KpiCard';
+import { MasterColumn, MasterRowAction, MasterTable } from '../../components/ui/MasterTable';
 import { QuickModal, downloadAuthFile } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
-import { fmtDateTime, fmtDoctorName, fmtEnum, sortByNameAsc } from '../../lib/utils';
+import { fmtDateTime, fmtDoctorName, fmtEnum, fmtPlural, sortByNameAsc } from '../../lib/utils';
 
-type ResultDraft = { itemId: string; testName: string; unit?: string | null; normalRange?: string | null; result: string; isAbnormal: boolean; notes: string };
+type ResultDraft = {
+  itemId: string;
+  testName: string;
+  unit?: string | null;
+  normalRange?: string | null;
+  result: string;
+  isAbnormal: boolean;
+  notes: string;
+};
 
 export function LabPage() {
   const qc = useQueryClient();
-  const [search, setSearch] = useState('');
-  const [priorityFilter, setPriorityFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [resultOrder, setResultOrder] = useState<any | null>(null);
   const [drafts, setDrafts] = useState<ResultDraft[]>([]);
-  const [orderForm, setOrderForm] = useState({ patientId: '', priority: 'ROUTINE', orderedBy: '', sampleType: 'BLOOD', testIds: [] as string[] });
+  const [orderForm, setOrderForm] = useState({
+    patientId: '',
+    priority: 'ROUTINE',
+    orderedBy: '',
+    sampleType: 'BLOOD',
+    testIds: [] as string[],
+  });
 
-  const { data: orders = [], isLoading } = useQuery<any[]>({ queryKey: ['lab-orders'], queryFn: () => apiFetch('/lab/orders') });
-  const { data: tests = [] } = useQuery<any[]>({ queryKey: ['lab-tests'], queryFn: () => apiFetch('/lab/tests') });
+  const { data: orders = [], isLoading, isError, error, refetch } = useQuery<any[]>({
+    queryKey: ['lab-orders'],
+    queryFn: () => apiFetch('/lab/orders'),
+  });
+  const { data: tests = [] } = useQuery<any[]>({
+    queryKey: ['lab-tests'],
+    queryFn: () => apiFetch('/lab/tests'),
+  });
   const { data: patients = [] } = useQuery<any[]>({
     queryKey: ['patients-min'],
     queryFn: async () => {
-      const r = await apiFetch<any>('/patients?limit=150');
+      const r = await apiFetch<any>('/patients?limit=500');
       return Array.isArray(r) ? r : r?.items ?? [];
     },
   });
@@ -38,7 +66,12 @@ export function LabPage() {
   });
 
   const doctors = useMemo(
-    () => employees.filter((e: any) => /doctor|physician|consultant|surgeon|cardiolog|neurolog|pediatr|gynec|intern|md/i.test(`${e.designation ?? ''} ${e.department?.name ?? ''}`)),
+    () =>
+      employees.filter((e: any) =>
+        /doctor|physician|consultant|surgeon|cardiolog|neurolog|pediatr|gynec|intern|md/i.test(
+          `${e.designation ?? ''} ${e.department?.name ?? ''}`,
+        ),
+      ),
     [employees],
   );
 
@@ -63,11 +96,7 @@ export function LabPage() {
   );
 
   const createMut = useMutation({
-    mutationFn: () =>
-      apiFetch('/lab/orders', {
-        method: 'POST',
-        body: JSON.stringify(orderForm),
-      }),
+    mutationFn: () => apiFetch('/lab/orders', { method: 'POST', body: JSON.stringify(orderForm) }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['lab-orders'] });
       toast.success('Lab order created with specimen barcode');
@@ -116,186 +145,366 @@ export function LabPage() {
 
   const kpis = useMemo(() => {
     const total = orders.length;
-    const pending = orders.filter((o) => o.status !== 'COMPLETED').length;
+    const pendingOrders = orders.filter((o) => o.status !== 'COMPLETED' && o.status !== 'CANCELLED');
+    const pending = pendingOrders.length;
+    const processing = pendingOrders.filter((o) => o.status === 'PROCESSING').length;
+    const ordered = pendingOrders.filter((o) => o.status === 'ORDERED').length;
     const completed = orders.filter((o) => o.status === 'COMPLETED').length;
-    const abnormal = orders.filter((o) => (o.items ?? []).some((it: any) => it.isAbnormal)).length;
-    const stat = orders.filter((o) => o.priority === 'STAT').length;
-    return { total, pending, completed, abnormal, stat };
+    const abnormalOrders = orders.filter((o) => (o.items ?? []).some((it: any) => it.isAbnormal));
+    const abnormal = abnormalOrders.length;
+    const abnormalItems = orders.reduce(
+      (s, o) => s + (o.items ?? []).filter((it: any) => it.isAbnormal).length,
+      0,
+    );
+    const totalTests = orders.reduce((s, o) => s + (o.items ?? []).length, 0);
+    const statOrders = orders.filter((o) => o.priority === 'STAT');
+    const stat = statOrders.length;
+    const statPending = statOrders.filter((o) => o.status !== 'COMPLETED' && o.status !== 'CANCELLED').length;
+    const statCompleted = statOrders.filter((o) => o.status === 'COMPLETED').length;
+    const completionPct = total > 0 ? Math.round((completed / total) * 100) : 0;
+    const abnormalPct = completed > 0 ? Math.round((abnormal / completed) * 100) : 0;
+    const orderSpark = buildSeriesFromDates(orders, (o) => o.orderedAt);
+    const pendingSpark = buildSeriesFromDates(pendingOrders, (o) => o.orderedAt);
+    return {
+      total,
+      pending,
+      processing,
+      ordered,
+      completed,
+      abnormal,
+      abnormalItems,
+      totalTests,
+      stat,
+      statPending,
+      statCompleted,
+      completionPct,
+      abnormalPct,
+      orderSpark,
+      pendingSpark,
+    };
   }, [orders]);
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return orders.filter((o) => {
-      if (priorityFilter && o.priority !== priorityFilter) return false;
-      if (statusFilter && o.status !== statusFilter) return false;
-      if (!q) return true;
-      const hay = [
-        o.orderCode,
-        o.specimenBarcode,
-        o.orderingDoctorName,
-        o.patient?.firstName,
-        o.patient?.lastName,
-        o.patient?.patientCode,
-        ...(o.items ?? []).map((it: any) => it.labTest?.name ?? ''),
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-      return hay.includes(q);
-    });
-  }, [orders, search, priorityFilter, statusFilter]);
 
   const statusTone = (s: string) =>
     s === 'COMPLETED' ? 'emerald' : s === 'PROCESSING' ? 'indigo' : s === 'CANCELLED' ? 'rose' : 'blue';
 
-  const priorityTone = (p: string) =>
-    p === 'STAT' ? 'rose' : p === 'URGENT' ? 'orange' : 'neutral';
+  const priorityTone = (p: string) => (p === 'STAT' ? 'rose' : p === 'URGENT' ? 'orange' : 'neutral');
+
+  const columns: MasterColumn<any>[] = useMemo(
+    () => [
+      {
+        id: 'orderCode',
+        label: 'Order',
+        accessor: (o) => o.orderCode ?? '—',
+        sortable: true,
+        width: 115,
+        defaultHidden: true,
+        render: (o) => <span className="font-mono text-xs font-semibold">{o.orderCode}</span>,
+      },
+      {
+        id: 'patient',
+        label: 'Patient',
+        mobilePrimary: true,
+        accessor: (o) => (o.patient ? `${o.patient.firstName} ${o.patient.lastName}` : '—'),
+        sortable: true,
+        filterType: 'text',
+        minWidth: 165,
+        render: (o) => (
+          <div>
+            <p className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">
+              {o.patient ? `${o.patient.firstName} ${o.patient.lastName}` : '—'}
+            </p>
+            <p className="text-[11px] opacity-60">{fmtEnum(o.sampleType ?? 'BLOOD')}</p>
+          </div>
+        ),
+      },
+      {
+        id: 'doctor',
+        label: 'Ordering Doctor',
+        accessor: (o) => (o.orderingDoctor ? fmtDoctorName(o.orderingDoctor) : o.orderingDoctorName || '—'),
+        sortable: true,
+        filterType: 'text',
+        minWidth: 155,
+      },
+      {
+        id: 'panel',
+        label: 'Panel Results & Ref Ranges',
+        mobileSecondary: true,
+        accessor: (o) => (o.items ?? []).map((it: any) => it.labTest?.name ?? '').join(', '),
+        minWidth: 260,
+        render: (o) => (
+          <div className="space-y-1">
+            {(o.items ?? []).slice(0, 3).map((it: any) => (
+              <div key={it.id} className="flex flex-wrap items-center gap-1 text-xs leading-snug">
+                <span className="font-medium">{it.labTest?.name}:</span>
+                {it.result ? (
+                  <>
+                    <span className={it.isAbnormal ? 'font-bold text-rose-600' : ''}>
+                      {it.result} {it.labTest?.unit ?? ''}
+                    </span>
+                    <Badge tone={it.isAbnormal ? 'rose' : 'emerald'} className="px-1.5 py-0 text-[10px]">
+                      {it.isAbnormal ? 'Abnormal' : 'Normal'}
+                    </Badge>
+                  </>
+                ) : (
+                  <span className="opacity-50 italic">Pending</span>
+                )}
+              </div>
+            ))}
+            {(o.items ?? []).length > 3 && (
+              <p className="text-[11px] opacity-55">+{fmtPlural(o.items.length - 3, 'more test', 'more tests')}</p>
+            )}
+          </div>
+        ),
+      },
+      {
+        id: 'orderedAt',
+        label: 'Ordered / Verified',
+        accessor: (o) => o.orderedAt,
+        sortValue: (o) => new Date(o.orderedAt).getTime(),
+        sortable: true,
+        filterType: 'dateRange',
+        width: 175,
+        render: (o) => (
+          <div className="text-[11px] whitespace-nowrap leading-snug">
+            <div>Ord: {fmtDateTime(o.orderedAt)}</div>
+            <div className="opacity-60">Ver: {o.verifiedAt ? fmtDateTime(o.verifiedAt) : 'Pending'}</div>
+          </div>
+        ),
+      },
+      {
+        id: 'priority',
+        label: 'Priority',
+        accessor: (o) => fmtEnum(o.priority),
+        sortable: true,
+        filterType: 'select',
+        filterOptions: [
+          { value: 'Routine', label: 'Routine' },
+          { value: 'Urgent', label: 'Urgent' },
+          { value: 'Stat', label: 'STAT' },
+        ],
+        width: 100,
+        render: (o) => <Badge tone={priorityTone(o.priority)}>{fmtEnum(o.priority)}</Badge>,
+      },
+      {
+        id: 'status',
+        label: 'Status',
+        accessor: (o) => fmtEnum(o.status),
+        sortable: true,
+        filterType: 'select',
+        filterOptions: [
+          { value: 'Ordered', label: 'Ordered' },
+          { value: 'Processing', label: 'Processing' },
+          { value: 'Completed', label: 'Completed' },
+        ],
+        width: 120,
+        render: (o) => <Badge tone={statusTone(o.status)}>{fmtEnum(o.status)}</Badge>,
+      },
+    ],
+    [],
+  );
+
+  const rowActions: MasterRowAction<any>[] = useMemo(
+    () => [
+      {
+        id: 'results',
+        label: 'Results',
+        variant: 'primary',
+        icon: <ClipboardEdit className="h-3.5 w-3.5" />,
+        onClick: (o) => openResults(o),
+      },
+      {
+        id: 'pdf',
+        label: 'PDF',
+        icon: <FileDown className="h-3.5 w-3.5" />,
+        hidden: (o) => !Boolean(o.hasResults || (o.items ?? []).some((it: any) => it.result && String(it.result).trim())),
+        onClick: (o) => downloadAuthFile(`/api/lab/orders/${o.id}/pdf`, `lab-${o.orderCode}.pdf`),
+      },
+    ],
+    [],
+  );
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Laboratory (LIS)</h1>
-          <p className="text-sm text-slate-500">Order diagnostic panels, track specimens, enter results, and flag abnormal findings.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-[#232A3F] dark:text-[#EEF0F6]">Laboratory (LIS)</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65 mt-0.5">
+            Order diagnostic panels, track specimens, enter results, and flag abnormal findings.
+          </p>
         </div>
         <Button onClick={() => setCreateOpen(true)}>
           <Plus className="h-4 w-4" /> New Lab Order
         </Button>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <Card className="p-4 flex items-center gap-3">
-          <FlaskConical className="h-5 w-5 text-emerald-600 shrink-0" />
-          <div><p className="text-xs text-slate-500">Total Orders</p><p className="text-xl font-bold">{kpis.total}</p></div>
-        </Card>
-        <Card className="p-4 flex items-center gap-3">
-          <Clock className="h-5 w-5 text-amber-600 shrink-0" />
-          <div><p className="text-xs text-slate-500">Pending</p><p className="text-xl font-bold">{kpis.pending}</p></div>
-        </Card>
-        <Card className="p-4 flex items-center gap-3">
-          <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
-          <div><p className="text-xs text-slate-500">Completed</p><p className="text-xl font-bold">{kpis.completed}</p></div>
-        </Card>
-        <Card className="p-4 flex items-center gap-3">
-          <AlertTriangle className="h-5 w-5 text-rose-600 shrink-0" />
-          <div><p className="text-xs text-slate-500">Abnormal Orders</p><p className="text-xl font-bold text-rose-600">{kpis.abnormal}</p></div>
-        </Card>
-        <Card className="p-4 flex items-center gap-3">
-          <Zap className="h-5 w-5 text-orange-600 shrink-0" />
-          <div><p className="text-xs text-slate-500">STAT Priority</p><p className="text-xl font-bold text-orange-600">{kpis.stat}</p></div>
-        </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+        <KpiCard
+          tone="sky"
+          title="Total Lab Orders"
+          value={kpis.total}
+          icon={FlaskConical}
+          meta={fmtPlural(kpis.totalTests, 'panel test', 'panel tests')}
+          sparkData={kpis.orderSpark}
+          subtitle={`${kpis.stat} STAT · ${kpis.total - kpis.stat} routine/urgent`}
+          loading={isLoading}
+        />
+        <KpiCard
+          tone="butter"
+          title="Pending Results"
+          value={kpis.pending}
+          icon={Clock}
+          sparkData={kpis.pendingSpark}
+          subtitle={`${kpis.processing} processing · ${kpis.ordered} queued`}
+          badge={
+            kpis.statPending > 0
+              ? { tone: 'critical', label: `${kpis.statPending} STAT` }
+              : kpis.pending > 0
+                ? { tone: 'warning', label: 'In Queue' }
+                : { tone: 'ok', label: 'Cleared' }
+          }
+          trendIcon="activity"
+          loading={isLoading}
+        />
+        <KpiCard
+          tone="aqua"
+          title="Completed"
+          value={kpis.completed}
+          icon={CheckCircle2}
+          progress={kpis.completionPct}
+          progressLabel={`${kpis.completionPct}% completed`}
+          subtitle={`${Math.max(0, kpis.completed - kpis.abnormal)} normal · ${kpis.abnormal} abnormal`}
+          loading={isLoading}
+        />
+        <KpiCard
+          tone="butter"
+          title="Abnormal Orders"
+          value={kpis.abnormal}
+          icon={AlertTriangle}
+          progress={kpis.abnormalPct}
+          progressLabel={`${kpis.abnormalPct}% of completed`}
+          subtitle={fmtPlural(kpis.abnormalItems, 'flagged value', 'flagged values')}
+          badge={
+            kpis.abnormal > 0
+              ? { tone: 'critical', label: 'Review Flagged' }
+              : { tone: 'ok', label: 'All Normal' }
+          }
+          trendIcon="none"
+          loading={isLoading}
+        />
+        <KpiCard
+          tone="lime"
+          title="STAT Priority"
+          value={kpis.stat}
+          icon={Zap}
+          subtitle={`${kpis.statPending} open · ${kpis.statCompleted} completed`}
+          badge={
+            kpis.statPending > 0
+              ? { tone: 'warning', label: 'Urgent' }
+              : { tone: 'ok', label: 'None Open' }
+          }
+          trendIcon="activity"
+          loading={isLoading}
+        />
       </div>
 
-      <Card className="p-4 space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[200px] max-w-sm">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
-            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search order, specimen, patient, test..." className="pl-8" />
-          </div>
-          <Select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} className="w-40">
-            <option value="">All Priorities</option>
-            <option value="ROUTINE">Routine</option>
-            <option value="STAT">STAT</option>
-            <option value="URGENT">Urgent</option>
-          </Select>
-          <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-40">
-            <option value="">All Statuses</option>
-            <option value="COMPLETED">Completed</option>
-            <option value="ORDERED">Ordered</option>
-            <option value="PROCESSING">Processing</option>
-          </Select>
-        </div>
-
-        <div className="overflow-x-auto">
-          {isLoading ? (
-            <p className="text-sm text-slate-500 py-6 text-center">Loading laboratory orders...</p>
-          ) : (
-            <table className="w-full text-sm text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase text-slate-500 bg-slate-50 dark:bg-slate-900">
-                  <th className="px-2 py-2">Patient</th>
-                  <th className="px-2 py-2">Ordering Doctor</th>
-                  <th className="px-2 py-2">Panel Results &amp; Ref Ranges</th>
-                  <th className="px-2 py-2">Timestamps</th>
-                  <th className="px-2 py-2">Priority / Status</th>
-                  <th className="px-2 py-2 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((o: any) => {
-                  const hasResults = Boolean(o.hasResults || (o.items ?? []).some((it: any) => it.result && String(it.result).trim()));
-                  const isCompleted = o.status === 'COMPLETED';
-                  return (
-                    <tr key={o.id} className="border-b border-slate-100 dark:border-slate-800/70 align-top hover:bg-slate-50/70 dark:hover:bg-slate-900/50">
-                      <td className="px-2 py-2 max-w-[140px]">
-                        <div className="font-medium leading-snug">{o.patient ? `${o.patient.firstName} ${o.patient.lastName}` : '—'}</div>
-                        <div className="text-[11px] text-slate-500">{fmtEnum(o.sampleType ?? 'BLOOD')}</div>
-                      </td>
-                      <td className="px-2 py-2 max-w-[130px] text-xs text-slate-700 dark:text-slate-300 leading-snug">
-                        {o.orderingDoctor ? fmtDoctorName(o.orderingDoctor) : o.orderingDoctorName || '—'}
-                      </td>
-                      <td className="px-2 py-2 min-w-[190px]">
-                        <div className="space-y-1">
-                          {(o.items ?? []).map((it: any) => (
-                            <div key={it.id} className="flex flex-wrap items-center gap-1 text-xs leading-snug">
-                              <span className="font-medium text-slate-800 dark:text-slate-200">{it.labTest?.name}:</span>
-                              {it.result ? (
-                                <>
-                                  <span className={it.isAbnormal ? 'font-bold text-rose-600' : 'text-slate-700 dark:text-slate-300'}>
-                                    {it.result} {it.labTest?.unit ?? ''}
-                                  </span>
-                                  <span className="text-[11px] text-slate-400">(Ref: {it.labTest?.normalRange ?? '—'})</span>
-                                  <Badge tone={it.isAbnormal ? 'rose' : 'emerald'} className="px-2 py-0 text-[11px]">{it.isAbnormal ? 'Abnormal' : 'Normal'}</Badge>
-                                </>
-                              ) : (
-                                <span className="text-slate-400 italic">Pending ({it.labTest?.normalRange ? `Ref: ${it.labTest.normalRange}` : 'Awaiting'})</span>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </td>
-                      <td className="px-2 py-2 text-[11px] text-slate-600 dark:text-slate-400 whitespace-nowrap leading-snug">
-                        <div>Ord: {fmtDateTime(o.orderedAt)}</div>
-                        <div>Ver: {o.verifiedAt ? fmtDateTime(o.verifiedAt) : 'Pending'}</div>
-                      </td>
-                      <td className="px-2 py-2 whitespace-nowrap space-y-1">
-                        <div><Badge tone={priorityTone(o.priority)} className="px-2 py-0 text-[11px]">{fmtEnum(o.priority)}</Badge></div>
-                        <div><Badge tone={statusTone(o.status)} className="px-2 py-0 text-[11px]">{fmtEnum(o.status)}</Badge></div>
-                      </td>
-                      <td className="px-2 py-2 whitespace-nowrap text-right">
-                        <div className="inline-flex items-center gap-1">
-                          <Button variant={isCompleted || hasResults ? 'secondary' : 'primary'} className="py-1 px-2 text-xs" onClick={() => openResults(o)}>
-                            {isCompleted || hasResults ? 'View/Edit' : 'Enter'}
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            className="py-1 px-2 text-xs"
-                            disabled={!hasResults}
-                            title={hasResults ? 'Download PDF report' : 'Enter results before generating PDF report'}
-                            onClick={() => downloadAuthFile(`/api/lab/orders/${o.id}/pdf`, `lab-${o.orderCode}.pdf`)}
-                          >
-                            <FileDown className="h-3.5 w-3.5" /> PDF
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-                {filtered.length === 0 && (
-                  <tr><td colSpan={6} className="px-2 py-8 text-center text-sm text-slate-400">No matching lab orders found.</td></tr>
+      <MasterTable
+        tableId="lab-orders"
+        data={orders}
+        columns={columns}
+        loading={isLoading}
+        error={isError ? (error as any)?.message || 'Failed to load laboratory orders' : null}
+        onRetry={() => refetch()}
+        searchPlaceholder="Search order, specimen, patient, doctor, test..."
+        searchFields={(o) =>
+          [
+            o.orderCode,
+            o.specimenBarcode,
+            o.orderingDoctorName,
+            o.patient?.firstName,
+            o.patient?.lastName,
+            o.patient?.patientCode,
+            ...(o.items ?? []).map((it: any) => it.labTest?.name ?? ''),
+          ]
+            .filter(Boolean)
+            .join(' ')
+        }
+        rowActions={rowActions}
+        initialSort={[{ id: 'orderedAt', dir: 'desc' }]}
+        itemLabel={['lab order', 'lab orders']}
+        exportFilename="evercare-lab-orders"
+        drawerTitle={(o) => `Lab Order ${o.orderCode}`}
+        renderDrawer={(o, close) => {
+          const hasResults = Boolean(o.hasResults || (o.items ?? []).some((it: any) => it.result && String(it.result).trim()));
+          return (
+            <div className="space-y-4 text-xs">
+              <div className="flex items-center gap-2">
+                <Badge tone={priorityTone(o.priority)}>{fmtEnum(o.priority)}</Badge>
+                <Badge tone={statusTone(o.status)}>{fmtEnum(o.status)}</Badge>
+              </div>
+              <div className="rounded-[16px] bg-[#F6F3EC] dark:bg-[#141824] p-4 space-y-2">
+                <div className="flex justify-between"><span className="opacity-60">Patient</span><span className="font-semibold">{o.patient ? `${o.patient.firstName} ${o.patient.lastName}` : '—'}</span></div>
+                <div className="flex justify-between"><span className="opacity-60">Specimen</span><span className="font-mono">{o.specimenBarcode || 'N/A'} ({fmtEnum(o.sampleType ?? 'BLOOD')})</span></div>
+                <div className="flex justify-between"><span className="opacity-60">Ordered By</span><span>{o.orderingDoctor ? fmtDoctorName(o.orderingDoctor) : o.orderingDoctorName || '—'}</span></div>
+                <div className="flex justify-between"><span className="opacity-60">Ordered At</span><span>{fmtDateTime(o.orderedAt)}</span></div>
+              </div>
+              <div className="space-y-2">
+                <p className="text-[11px] font-semibold uppercase opacity-60">
+                  Panel ({fmtPlural((o.items ?? []).length, 'test', 'tests')})
+                </p>
+                {(o.items ?? []).map((it: any) => (
+                  <div key={it.id} className="rounded-[12px] border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 p-3 flex items-center justify-between gap-2">
+                    <div>
+                      <p className="font-semibold">{it.labTest?.name}</p>
+                      <p className="opacity-60">Ref: {it.labTest?.normalRange ?? '—'} {it.labTest?.unit ?? ''}</p>
+                    </div>
+                    <div className="text-right">
+                      {it.result ? (
+                        <>
+                          <p className={it.isAbnormal ? 'font-bold text-rose-600' : 'font-semibold'}>
+                            {it.result} {it.labTest?.unit ?? ''}
+                          </p>
+                          <Badge tone={it.isAbnormal ? 'rose' : 'emerald'} className="px-1.5 py-0 text-[10px]">
+                            {it.isAbnormal ? 'Abnormal' : 'Normal'}
+                          </Badge>
+                        </>
+                      ) : (
+                        <span className="opacity-50 italic">Pending</span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-2 pt-2 border-t border-[#232A3F]/10 dark:border-[#EEF0F6]/10">
+                <Button type="button" onClick={() => { close(); openResults(o); }}>
+                  <ClipboardEdit className="h-3.5 w-3.5" /> {hasResults ? 'Edit Results' : 'Enter Results'}
+                </Button>
+                {hasResults && (
+                  <Button type="button" variant="secondary" onClick={() => downloadAuthFile(`/api/lab/orders/${o.id}/pdf`, `lab-${o.orderCode}.pdf`)}>
+                    <FileDown className="h-3.5 w-3.5" /> Download PDF
+                  </Button>
                 )}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </Card>
+              </div>
+            </div>
+          );
+        }}
+      />
 
       {createOpen && (
         <QuickModal title="New Laboratory Order" size="lg" onClose={() => setCreateOpen(false)}>
-          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (orderForm.testIds.length === 0) { toast.error('Select at least one lab test'); return; } createMut.mutate(); }}>
+          <form
+            className="space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (orderForm.testIds.length === 0) {
+                toast.error('Select at least one lab test');
+                return;
+              }
+              createMut.mutate();
+            }}
+          >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Patient *</label>
+                <label className="block text-xs font-medium opacity-75 mb-1">Patient *</label>
                 <SearchableSelect
                   required
                   value={orderForm.patientId}
@@ -306,7 +515,7 @@ export function LabPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Ordering Doctor</label>
+                <label className="block text-xs font-medium opacity-75 mb-1">Ordering Doctor</label>
                 <SearchableSelect
                   value={orderForm.orderedBy}
                   onChange={(v) => setOrderForm({ ...orderForm, orderedBy: v })}
@@ -316,7 +525,7 @@ export function LabPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Priority</label>
+                <label className="block text-xs font-medium opacity-75 mb-1">Priority</label>
                 <Select value={orderForm.priority} onChange={(e) => setOrderForm({ ...orderForm, priority: e.target.value })}>
                   <option value="ROUTINE">Routine</option>
                   <option value="STAT">STAT</option>
@@ -324,7 +533,7 @@ export function LabPage() {
                 </Select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Sample / Specimen Type</label>
+                <label className="block text-xs font-medium opacity-75 mb-1">Sample / Specimen Type</label>
                 <Select value={orderForm.sampleType} onChange={(e) => setOrderForm({ ...orderForm, sampleType: e.target.value })}>
                   <option value="BLOOD">Blood (Venous)</option>
                   <option value="SERUM">Serum</option>
@@ -335,12 +544,12 @@ export function LabPage() {
               </div>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1.5">Select Panel Tests *</label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-52 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-lg p-2.5">
+              <label className="block text-xs font-medium opacity-75 mb-1.5">Select Panel Tests *</label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-52 overflow-y-auto border border-[#232A3F]/15 dark:border-[#EEF0F6]/15 rounded-xl p-2.5">
                 {sortByNameAsc(tests, (t: any) => t.name ?? '').map((t: any) => {
                   const checked = orderForm.testIds.includes(t.id);
                   return (
-                    <label key={t.id} className="flex items-start gap-2 text-xs p-1.5 rounded hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
+                    <label key={t.id} className="flex items-start gap-2 text-xs p-1.5 rounded-lg hover:bg-[#F6F3EC] dark:hover:bg-[#141824] cursor-pointer">
                       <input
                         type="checkbox"
                         checked={checked}
@@ -350,11 +559,11 @@ export function LabPage() {
                             testIds: e.target.checked ? [...prev.testIds, t.id] : prev.testIds.filter((id) => id !== t.id),
                           }));
                         }}
-                        className="mt-0.5 accent-emerald-600"
+                        className="mt-0.5 accent-[#232A3F] dark:accent-[#7FD1C3]"
                       />
                       <div>
                         <div className="font-medium">{t.name}</div>
-                        <div className="text-[11px] text-slate-500">{t.category} • Ref: {t.normalRange ?? '—'} {t.unit ?? ''}</div>
+                        <div className="text-[11px] opacity-60">{t.category} • Ref: {t.normalRange ?? '—'} {t.unit ?? ''}</div>
                       </div>
                     </label>
                   );
@@ -371,17 +580,17 @@ export function LabPage() {
 
       {resultOrder && (
         <QuickModal title={`Laboratory Results — ${resultOrder.orderCode}`} size="lg" onClose={() => setResultOrder(null)}>
-          <div className="mb-3 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 text-xs flex flex-wrap gap-4">
+          <div className="mb-3 rounded-xl bg-[#F6F3EC] dark:bg-[#141824] p-3 text-xs flex flex-wrap gap-4">
             <span><strong>Patient:</strong> {resultOrder.patient?.firstName} {resultOrder.patient?.lastName} ({resultOrder.patient?.patientCode})</span>
             <span><strong>Specimen:</strong> <span className="font-mono">{resultOrder.specimenBarcode ?? 'N/A'}</span></span>
             <span><strong>Ordered:</strong> {fmtDateTime(resultOrder.orderedAt)}</span>
           </div>
           <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); saveResultMut.mutate(); }}>
             {drafts.map((d, idx) => (
-              <div key={d.itemId} className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+              <div key={d.itemId} className="rounded-xl border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 p-3 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold text-sm">{d.testName}</span>
-                  <span className="text-xs text-slate-500">Ref Range: <strong>{d.normalRange ?? 'N/A'}</strong> {d.unit ?? ''}</span>
+                  <span className="text-xs opacity-65">Ref Range: <strong>{d.normalRange ?? 'N/A'}</strong> {d.unit ?? ''}</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
                   <div className="sm:col-span-5">

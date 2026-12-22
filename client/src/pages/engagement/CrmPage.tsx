@@ -2,10 +2,14 @@ import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Download,
+  MailOpen,
   Megaphone,
   Plus,
   RefreshCw,
   Search,
+  Send,
+  TrendingUp,
+  Users,
 } from 'lucide-react';
 import {
   Bar,
@@ -19,7 +23,8 @@ import {
 } from 'recharts';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { downloadCsvFile, fmtDateOnly } from '../../lib/utils';
 
@@ -178,8 +183,8 @@ export function CrmPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">CRM &amp; Outreach Campaigns</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold tracking-tight text-[#232A3F] dark:text-[#EEF0F6]">CRM &amp; Outreach Campaigns</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Patient outreach for vaccination drives, annual checkup reminders, and chronic care follow-ups across SMS, Email, WhatsApp, and Push.
           </p>
         </div>
@@ -197,47 +202,58 @@ export function CrmPage() {
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Active Campaigns</p>
-          <p className="text-2xl font-bold tabular-nums text-emerald-600 mt-1">
-            {summary.activeCampaigns ?? 0}/{summary.totalCampaigns ?? 0}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5 tabular-nums">{summary.qualifiedLeads ?? 0} qualified {summary.qualifiedLeads === 1 ? 'lead' : 'leads'}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Est. Audience Reach</p>
-          <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100 mt-1">
-            {(summary.totalReach ?? 0).toLocaleString()}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Simulated estimate{summary.totalPatientsCount != null ? ` (${summary.totalPatientsCount} registered)` : ''}
-          </p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Avg Delivery Rate</p>
-          <p className="text-2xl font-bold tabular-nums text-indigo-600 mt-1">{summary.avgDeliveryRate ?? 0}%</p>
-          <p className="text-xs text-slate-500 mt-0.5">Launched campaigns</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Avg Open Rate</p>
-          <p className="text-2xl font-bold tabular-nums text-blue-600 mt-1">{summary.avgOpenRate ?? 0}%</p>
-          <p className="text-xs text-slate-500 mt-0.5">Read / engaged</p>
-        </Card>
-        <Card className="p-4 col-span-2 lg:col-span-1">
-          <p className="text-xs font-medium text-slate-500">Conversions</p>
-          <p className="text-2xl font-bold tabular-nums text-emerald-600 mt-1">
-            {(summary.totalConversions ?? 0).toLocaleString()}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5 tabular-nums">{summary.avgConversionRate ?? 0}% avg rate</p>
-        </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+        <KpiCard
+          title="Active Campaigns"
+          value={`${summary.activeCampaigns ?? 0}/${summary.totalCampaigns ?? 0}`}
+          icon={Megaphone}
+          tone="aqua"
+          subtitle={`${summary.qualifiedLeads ?? 0} qualified ${summary.qualifiedLeads === 1 ? 'lead' : 'leads'}`}
+          onClick={() => setTab('campaigns')}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Est. Audience Reach"
+          value={(summary.totalReach ?? 0).toLocaleString()}
+          icon={Users}
+          tone="sky"
+          subtitle={`Simulated estimate${summary.totalPatientsCount != null ? ` (${summary.totalPatientsCount} registered)` : ''}`}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Avg Delivery Rate"
+          value={`${summary.avgDeliveryRate ?? 0}%`}
+          icon={Send}
+          tone="lime"
+          subtitle="Launched campaigns"
+          progress={summary.avgDeliveryRate ?? 0}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Avg Open Rate"
+          value={`${summary.avgOpenRate ?? 0}%`}
+          icon={MailOpen}
+          tone="sky"
+          subtitle="Read / engaged"
+          progress={summary.avgOpenRate ?? 0}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Conversions"
+          value={(summary.totalConversions ?? 0).toLocaleString()}
+          icon={TrendingUp}
+          tone="butter"
+          subtitle={`${summary.avgConversionRate ?? 0}% avg rate`}
+          onClick={() => setTab('leads')}
+          loading={isLoading}
+        />
       </div>
 
       {/* Funnel Chart */}
       {!isLoading && !isError && chartData.length > 0 && (
         <Card className="p-5">
           <div className="mb-3">
-            <h2 className="font-semibold text-slate-900 dark:text-slate-100">Campaign Engagement Rates (%)</h2>
+            <h2 className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Campaign Engagement Rates (%)</h2>
             <p className="text-xs text-slate-500">Delivery, open, and booking conversion performance across outreach programs.</p>
           </div>
           <div className="h-56 w-full">
@@ -247,6 +263,7 @@ export function CrmPage() {
                 <XAxis
                   dataKey="name"
                   interval={0}
+                  tickFormatter={(val: string) => (val && val.length > 20 ? `${val.slice(0, 18)}…` : val)}
                   tick={{ fontSize: 11, fill: '#64748b' }}
                   axisLine={false}
                   tickLine={false}
@@ -254,13 +271,7 @@ export function CrmPage() {
                 <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
                 <Tooltip
                   labelFormatter={(label) => String(label)}
-                  contentStyle={{
-                    backgroundColor: '#0f172a',
-                    border: 'none',
-                    borderRadius: '8px',
-                    color: '#f8fafc',
-                    fontSize: '12px',
-                  }}
+                  contentStyle={{ fontSize: '12px' }}
                 />
                 <Legend wrapperStyle={{ fontSize: '12px' }} />
                 <Bar dataKey="delivery" name="Delivery %" fill="#4f46e5" radius={[4, 4, 0, 0]} />
@@ -274,12 +285,12 @@ export function CrmPage() {
 
       {/* Tabs & Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800/80">
+        <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#F6F3EC] dark:bg-[#141824] border border-[#232A3F]/8 dark:border-[#EEF0F6]/8">
           <button
             type="button"
             onClick={() => { setTab('campaigns'); setStatusFilter('ALL'); }}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap shrink-0 ${
-              tab === 'campaigns' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-400'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-full transition whitespace-nowrap shrink-0 ${
+              tab === 'campaigns' ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm' : 'text-slate-600 dark:text-slate-400'
             }`}
           >
             Campaigns ({campaigns.length})
@@ -287,8 +298,8 @@ export function CrmPage() {
           <button
             type="button"
             onClick={() => { setTab('leads'); setStatusFilter('ALL'); }}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap shrink-0 ${
-              tab === 'leads' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-400'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-full transition whitespace-nowrap shrink-0 ${
+              tab === 'leads' ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm' : 'text-slate-600 dark:text-slate-400'
             }`}
           >
             Inquiry Leads ({leads.length})
@@ -343,12 +354,12 @@ export function CrmPage() {
           <Button variant="secondary" onClick={() => refetch()}>Retry</Button>
         </Card>
       ) : isLoading ? (
-        <Card className="p-10 text-center text-sm text-slate-500">Loading campaigns &amp; leads...</Card>
+        <Card className="overflow-hidden"><TableSkeleton rows={5} cols={5} /></Card>
       ) : tab === 'campaigns' ? (
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-xs table-auto">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-[11px] text-slate-500 uppercase">
+              <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-[11px] text-slate-500 uppercase">
                 <tr>
                   <th className="px-2.5 py-2.5 text-left font-medium">Campaign</th>
                   <th className="px-2.5 py-2.5 text-left font-medium">Channels</th>
@@ -360,18 +371,18 @@ export function CrmPage() {
                   <th className="px-2.5 py-2.5 text-right font-medium">Workflow</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                 {filteredCampaigns.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="px-4 py-8 text-center text-slate-500">No campaigns match your filters.</td>
                   </tr>
                 ) : filteredCampaigns.map((c) => (
-                  <tr key={c.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                  <tr key={c.id} className="hover:bg-[#F6F3EC]/50 dark:hover:bg-[#252D42]/50">
                     <td className="px-2.5 py-2.5 max-w-[230px]">
                       <div className="flex items-start gap-2">
                         <Megaphone className="h-3.5 w-3.5 text-indigo-500 mt-0.5 shrink-0" />
                         <div className="min-w-0">
-                          <p className="font-semibold text-slate-900 dark:text-slate-100 truncate">{c.name}</p>
+                          <p className="font-semibold text-[#232A3F] dark:text-[#EEF0F6] truncate">{c.name}</p>
                           <p className="text-[11px] text-slate-500 truncate">{c.category}</p>
                         </div>
                       </div>
@@ -423,7 +434,7 @@ export function CrmPage() {
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-xs table-auto">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-[11px] text-slate-500 uppercase">
+              <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-[11px] text-slate-500 uppercase">
                 <tr>
                   <th className="px-2.5 py-2.5 text-left font-medium">Lead</th>
                   <th className="px-2.5 py-2.5 text-left font-medium">Interest / Campaign</th>
@@ -433,15 +444,15 @@ export function CrmPage() {
                   <th className="px-2.5 py-2.5 text-right font-medium">Stage</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                 {filteredLeads.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="px-4 py-8 text-center text-slate-500">No inquiry leads match your filters.</td>
                   </tr>
                 ) : filteredLeads.map((l) => (
-                  <tr key={l.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                  <tr key={l.id} className="hover:bg-[#F6F3EC]/50 dark:hover:bg-[#252D42]/50">
                     <td className="px-2.5 py-2.5 whitespace-nowrap">
-                      <p className="font-semibold text-slate-900 dark:text-slate-100">{l.name}</p>
+                      <p className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">{l.name}</p>
                       <p className="text-[11px] text-slate-500 tabular-nums">{l.phone}</p>
                     </td>
                     <td className="px-2.5 py-2.5 max-w-[230px]">

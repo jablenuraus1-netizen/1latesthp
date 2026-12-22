@@ -215,7 +215,7 @@ export function PhotoUploader({
         } ${
           dragOver
             ? 'border-teal-500 bg-teal-50/70 dark:bg-teal-950/30'
-            : 'border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40'
+            : 'border-dashed border-[#232A3F]/15 dark:border-[#EEF0F6]/15 bg-slate-50/70 dark:bg-slate-800/40'
         }`}
       >
         {/* Preview Thumbnail */}
@@ -225,7 +225,7 @@ export function PhotoUploader({
               type="button"
               onClick={() => setLightboxOpen(true)}
               title="Click to preview full image"
-              className={`group relative overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 block ${
+              className={`group relative overflow-hidden border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 bg-[#F6F3EC] dark:bg-[#141824] block ${
                 shape === 'circle' ? 'rounded-full' : 'rounded-lg'
               } ${compact ? 'w-12 h-12' : 'w-16 h-16'}`}
             >
@@ -249,7 +249,7 @@ export function PhotoUploader({
             />
           ) : (
             <div
-              className={`flex items-center justify-center border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-400 ${
+              className={`flex items-center justify-center border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 bg-[#FFFFFF] dark:bg-[#1D2334] text-slate-400 ${
                 shape === 'circle' ? 'rounded-full' : 'rounded-lg'
               } ${compact ? 'w-12 h-12' : 'w-16 h-16'}`}
             >
@@ -285,7 +285,7 @@ export function PhotoUploader({
               type="button"
               disabled={disabled || uploading}
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-600 bg-[#FFFFFF] dark:bg-[#1D2334] text-slate-700 dark:text-slate-200 hover:bg-[#F6F3EC] dark:hover:bg-[#252D42] disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               {uploading ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-600" />
@@ -300,7 +300,7 @@ export function PhotoUploader({
                 type="button"
                 disabled={disabled || uploading}
                 onClick={() => cameraInputRef.current?.click()}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-600 bg-[#FFFFFF] dark:bg-[#1D2334] text-slate-700 dark:text-slate-200 hover:bg-[#F6F3EC] dark:hover:bg-[#252D42] disabled:opacity-50 whitespace-nowrap shrink-0"
               >
                 <Camera className="w-3.5 h-3.5 text-sky-600" />
                 {t('Camera')}
@@ -312,7 +312,7 @@ export function PhotoUploader({
                 <button
                   type="button"
                   onClick={() => setLightboxOpen(true)}
-                  className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium rounded-lg border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 text-slate-600 dark:text-slate-300 hover:bg-[#F6F3EC] dark:hover:bg-[#252D42] whitespace-nowrap shrink-0"
                 >
                   <Eye className="w-3.5 h-3.5" />
                   {t('Preview')}
@@ -357,17 +357,17 @@ export function PhotoUploader({
           onClick={() => setLightboxOpen(false)}
         >
           <div
-            className="relative max-w-2xl w-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 p-3 shadow-2xl"
+            className="relative max-w-2xl w-full bg-[#FFFFFF] dark:bg-[#1D2334] rounded-xl border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 p-3 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-200 dark:border-slate-800">
+            <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10">
               <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
                 {t(label ?? 'Image Preview')}
               </span>
               <button
                 type="button"
                 onClick={() => setLightboxOpen(false)}
-                className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="p-1 rounded-lg text-slate-500 hover:bg-[#F6F3EC] dark:hover:bg-[#252D42]"
                 aria-label="Close preview"
               >
                 <X className="w-4 h-4" />

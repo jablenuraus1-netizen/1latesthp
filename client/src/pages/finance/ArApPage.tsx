@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, ArrowDownLeft, ArrowUpRight, CreditCard, FileDown, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { downloadCsvFile, fmtCurrency, fmtDateOnly, fmtEnum, fmtPlural } from '../../lib/utils';
 
@@ -82,24 +83,62 @@ export function ArApPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">AR / AP Ledger</h1>
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">AR / AP Ledger</h1>
           <p className="text-sm text-slate-500">Open patient receivables and approved/received vendor payables (DRAFT POs excluded).</p>
         </div>
         <Button variant="secondary" onClick={handleExport}><FileDown className="h-4 w-4" /> Export CSV</Button>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Card className="p-4 flex items-center gap-3"><ArrowDownLeft className="h-5 w-5 text-emerald-600 shrink-0" /><div><p className="text-xs text-slate-500">Open Receivables (AR)</p><p className="text-xl font-bold text-emerald-600">{fmtCurrency(totalAr)}</p><p className="text-[11px] text-slate-400">{fmtPlural(receivables.length, 'invoice')}</p></div></Card>
-        <Card className="p-4 flex items-center gap-3"><ArrowUpRight className="h-5 w-5 text-rose-600 shrink-0" /><div><p className="text-xs text-slate-500">Open Payables (AP)</p><p className="text-xl font-bold text-rose-600">{fmtCurrency(totalAp)}</p><p className="text-[11px] text-slate-400">{fmtPlural(payables.length, 'approved/received PO', 'approved/received POs')}</p></div></Card>
-        <Card className="p-4 flex items-center gap-3"><CreditCard className="h-5 w-5 text-blue-600 shrink-0" /><div><p className="text-xs text-slate-500">Net Working Position</p><p className={`text-xl font-bold ${totalAr - totalAp >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>{fmtCurrency(totalAr - totalAp)}</p></div></Card>
-        <Card className="p-4 flex items-center gap-3"><AlertCircle className="h-5 w-5 text-amber-600 shrink-0" /><div><p className="text-xs text-slate-500">AR Over 30 Days</p><p className="text-xl font-bold text-amber-600">{overdueAr}</p></div></Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          title="Open Receivables (AR)"
+          value={fmtCurrency(totalAr)}
+          icon={ArrowDownLeft}
+          tone="lime"
+          loading={isLoading}
+          subtitle={fmtPlural(receivables.length, 'invoice')}
+          trendIcon="up"
+          onClick={() => setTab('ar')}
+        />
+        <KpiCard
+          title="Open Payables (AP)"
+          value={fmtCurrency(totalAp)}
+          icon={ArrowUpRight}
+          tone="butter"
+          loading={isLoading}
+          subtitle={fmtPlural(payables.length, 'approved/received PO', 'approved/received POs')}
+          trendIcon="down"
+          onClick={() => setTab('ap')}
+        />
+        <KpiCard
+          title="Net Working Position"
+          value={fmtCurrency(totalAr - totalAp)}
+          icon={CreditCard}
+          tone="sky"
+          loading={isLoading}
+          subtitle="AR minus AP balance"
+          badge={totalAr - totalAp >= 0 ? { tone: 'ok', label: 'Positive' } : { tone: 'warning', label: 'Deficit' }}
+          trendIcon="none"
+          onClick={() => setTab('all')}
+        />
+        <KpiCard
+          title="AR Over 30 Days"
+          value={overdueAr}
+          icon={AlertCircle}
+          tone="aqua"
+          loading={isLoading}
+          subtitle="Aged invoices needing follow-up"
+          badge={overdueAr > 0 ? { tone: 'warning', label: 'Aged' } : { tone: 'ok', label: 'Current' }}
+          trendIcon="none"
+          onClick={() => setTab('ar')}
+        />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1">
-          <button type="button" onClick={() => setTab('all')} className={`px-3 py-1.5 text-xs font-medium rounded-md ${tab === 'all' ? 'bg-emerald-600 text-white' : 'text-slate-600 dark:text-slate-300'}`}>All Ledger</button>
-          <button type="button" onClick={() => setTab('ar')} className={`px-3 py-1.5 text-xs font-medium rounded-md ${tab === 'ar' ? 'bg-emerald-600 text-white' : 'text-slate-600 dark:text-slate-300'}`}>Receivables ({filteredAr.length})</button>
-          <button type="button" onClick={() => setTab('ap')} className={`px-3 py-1.5 text-xs font-medium rounded-md ${tab === 'ap' ? 'bg-emerald-600 text-white' : 'text-slate-600 dark:text-slate-300'}`}>Payables ({filteredAp.length})</button>
+        <div className="inline-flex rounded-lg border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 bg-[#FFFFFF] dark:bg-[#1D2334] p-1">
+          <button type="button" onClick={() => setTab('all')} className={`px-3 py-1.5 text-xs font-semibold rounded-full ${tab === 'all' ? 'bg-[#7FD1C3] text-[#232A3F]' : 'text-slate-600 dark:text-slate-300'}`}>All Ledger</button>
+          <button type="button" onClick={() => setTab('ar')} className={`px-3 py-1.5 text-xs font-semibold rounded-full ${tab === 'ar' ? 'bg-[#7FD1C3] text-[#232A3F]' : 'text-slate-600 dark:text-slate-300'}`}>Receivables ({filteredAr.length})</button>
+          <button type="button" onClick={() => setTab('ap')} className={`px-3 py-1.5 text-xs font-semibold rounded-full ${tab === 'ap' ? 'bg-[#7FD1C3] text-[#232A3F]' : 'text-slate-600 dark:text-slate-300'}`}>Payables ({filteredAp.length})</button>
         </div>
         <div className="relative w-64">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
@@ -108,17 +147,17 @@ export function ArApPage() {
       </div>
 
       {isLoading ? (
-        <Card className="p-6 text-sm text-slate-500 text-center">Loading AR/AP ledger...</Card>
+        <Card className="overflow-hidden"><TableSkeleton rows={5} cols={5} /></Card>
       ) : (
         <div className="space-y-4">
           {(tab === 'all' || tab === 'ar') && (
             <Card className="p-4 space-y-3 overflow-x-auto">
               <div className="flex items-center gap-2"><h2 className="font-semibold">Accounts Receivable (Patients)</h2><Badge tone="emerald">{filteredAr.length}</Badge></div>
               <table className="w-full text-sm text-left border-collapse">
-                <thead><tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-900"><th className="px-3 py-2">Patient</th><th className="px-3 py-2">Due Date</th><th className="px-3 py-2">Aging</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2 text-right">Balance Due</th><th className="px-3 py-2">Status</th><th className="px-3 py-2 text-right">Action</th></tr></thead>
+                <thead><tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-900"><th className="px-3 py-2">Patient</th><th className="px-3 py-2">Due Date</th><th className="px-3 py-2">Aging</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2 text-right">Balance Due</th><th className="px-3 py-2">Status</th><th className="px-3 py-2 text-right">Action</th></tr></thead>
                 <tbody>
                   {filteredAr.map((r) => (
-                    <tr key={r.id} className="border-b border-slate-100 dark:border-slate-800/70">
+                    <tr key={r.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/70">
                       <td className="px-3 py-2 font-medium">{r.patientName ?? `${r.patient?.firstName ?? ''} ${r.patient?.lastName ?? ''}`}</td>
                       <td className="px-3 py-2 text-xs whitespace-nowrap">{fmtDateOnly(r.dueDate)}</td>
                       <td className="px-3 py-2"><Badge tone={agingTone(r.agingBucket)}>{r.agingBucket}d</Badge></td>
@@ -138,10 +177,10 @@ export function ArApPage() {
             <Card className="p-4 space-y-3 overflow-x-auto">
               <div className="flex items-center gap-2"><h2 className="font-semibold">Accounts Payable (Vendors)</h2><Badge tone="blue">{filteredAp.length}</Badge></div>
               <table className="w-full text-sm text-left border-collapse">
-                <thead><tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-900"><th className="px-3 py-2">Supplier</th><th className="px-3 py-2">PO Status</th><th className="px-3 py-2">Due Date</th><th className="px-3 py-2">Aging</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2 text-right">Balance Due</th><th className="px-3 py-2 text-right">Action</th></tr></thead>
+                <thead><tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-900"><th className="px-3 py-2">Supplier</th><th className="px-3 py-2">PO Status</th><th className="px-3 py-2">Due Date</th><th className="px-3 py-2">Aging</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2 text-right">Balance Due</th><th className="px-3 py-2 text-right">Action</th></tr></thead>
                 <tbody>
                   {filteredAp.map((p) => (
-                    <tr key={p.id} className="border-b border-slate-100 dark:border-slate-800/70">
+                    <tr key={p.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/70">
                       <td className="px-3 py-2 font-medium">{p.supplierName ?? p.supplier?.name ?? '—'}</td>
                       <td className="px-3 py-2"><Badge tone={p.status === 'RECEIVED' ? 'emerald' : 'blue'}>{fmtEnum(p.status)}</Badge></td>
                       <td className="px-3 py-2 text-xs whitespace-nowrap">{fmtDateOnly(p.dueDate)}</td>

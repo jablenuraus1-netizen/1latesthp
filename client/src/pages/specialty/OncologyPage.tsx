@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, FileCheck2, Plus, Search, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 import { fmtDateOnly, fmtDateTime, fmtEnum, sortByNameAsc } from '../../lib/utils';
@@ -160,8 +161,8 @@ export function OncologyPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Oncology / Chemotherapy</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Oncology / Chemotherapy</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             TNM staging, Mosteller BSA dosing, pre-chemo lab clearance gates, cycle progress, CTCAE toxicity grading, and pharmacy sign-off.
           </p>
         </div>
@@ -171,11 +172,48 @@ export function OncologyPage() {
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="p-4"><p className="text-xs font-medium text-slate-500">Active Protocols</p><p className="text-2xl font-bold mt-1">{rows.length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-emerald-600">Lab Cleared</p><p className="text-2xl font-bold text-emerald-600 mt-1">{clearedCount}</p><p className="text-[11px] text-slate-500">ANC ≥1.5 · Plt ≥100</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-rose-600">Needs Hold / Review</p><p className="text-2xl font-bold text-rose-600 mt-1">{holdCount}</p><p className="text-[11px] text-slate-500">Failed gate or CTCAE ≥3</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-blue-600">Pharmacy Signed Off</p><p className="text-2xl font-bold text-blue-600 mt-1">{signedCount}</p><p className="text-[11px] text-slate-500">Verified dose &amp; diluent</p></Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          title="Active Protocols"
+          value={rows.length}
+          icon={FileCheck2}
+          tone="sky"
+          loading={isLoading}
+          subtitle={`${rows.filter((r) => r.status === 'ACTIVE').length} currently active`}
+          trendIcon="none"
+          onClick={() => setStatusFilter('ALL')}
+        />
+        <KpiCard
+          title="Lab Cleared"
+          value={clearedCount}
+          icon={CheckCircle2}
+          tone="lime"
+          loading={isLoading}
+          subtitle="ANC ≥1.5 · Plt ≥100"
+          progress={rows.length > 0 ? Math.round((clearedCount / rows.length) * 100) : 0}
+          trendIcon="none"
+        />
+        <KpiCard
+          title="Needs Hold / Review"
+          value={holdCount}
+          icon={AlertTriangle}
+          tone="butter"
+          loading={isLoading}
+          subtitle="Failed gate or CTCAE ≥3"
+          badge={holdCount > 0 ? { tone: 'critical', label: 'Hold' } : { tone: 'ok', label: 'Clear' }}
+          trendIcon="none"
+          onClick={() => setStatusFilter('ON_HOLD')}
+        />
+        <KpiCard
+          title="Pharmacy Signed Off"
+          value={signedCount}
+          icon={ShieldCheck}
+          tone="aqua"
+          loading={isLoading}
+          subtitle="Verified dose & diluent"
+          progress={rows.length > 0 ? Math.round((signedCount / rows.length) * 100) : 0}
+          trendIcon="none"
+        />
       </div>
 
       {/* Filters */}
@@ -195,11 +233,11 @@ export function OncologyPage() {
 
       <Card className="overflow-x-auto">
         {isLoading ? (
-          <p className="p-6 text-sm text-slate-500">Loading chemotherapy protocols...</p>
+          <TableSkeleton rows={5} cols={5} />
         ) : (
           <table className="w-full text-xs text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase text-slate-500 bg-slate-50 dark:bg-slate-800/50">
+              <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-[10px] uppercase text-slate-500 bg-[#F6F3EC]/70 dark:bg-[#141824]/70">
                 <th className="px-2 py-2">Patient</th>
                 <th className="px-2 py-2">Diagnosis / Stage</th>
                 <th className="px-2 py-2">Regimen &amp; BSA</th>
@@ -221,9 +259,9 @@ export function OncologyPage() {
                 const altOk = Number(r.alt ?? 28) <= 120;
                 const biliOk = Number(r.bilirubin ?? 0.8) <= 1.5;
                 return (
-                  <tr key={r.id} className="border-b border-slate-100 dark:border-slate-800/60 align-top">
+                  <tr key={r.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60 align-top">
                     <td className="px-2 py-2 leading-tight">
-                      <div className="font-medium text-slate-900 dark:text-slate-100">{r.patientName}</div>
+                      <div className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">{r.patientName}</div>
                       <div className="text-[11px] text-slate-500 mt-0.5">{r.infusionChair ?? 'Chair A-01'}</div>
                     </td>
                     <td className="px-2 py-2 max-w-[145px] leading-tight">
@@ -231,7 +269,7 @@ export function OncologyPage() {
                       <div className="text-[10px] font-mono text-slate-500 mt-0.5">{r.tnmStage ?? 'Stage II'}</div>
                     </td>
                     <td className="px-2 py-2 text-[11px] leading-tight">
-                      <div className="font-semibold text-xs text-slate-900 dark:text-slate-100">{r.regimen}</div>
+                      <div className="font-semibold text-xs text-[#232A3F] dark:text-[#EEF0F6]">{r.regimen}</div>
                       <div className="font-mono text-slate-600 dark:text-slate-300 mt-0.5">
                         BSA {r.bsaM2 ? Number(r.bsaM2).toFixed(2) : '1.78'} · {r.doseMgPerM2 ?? 85} mg/m²
                       </div>
@@ -361,7 +399,7 @@ export function OncologyPage() {
             </div>
 
             {/* Mosteller BSA Calculator */}
-            <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 p-3 space-y-2">
+            <div className="rounded-lg border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 bg-[#F6F3EC]/70 dark:bg-[#141824]/70 p-3 space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-slate-700 dark:text-slate-200">Mosteller BSA &amp; Dose Calculator</span>
                 <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">BSA: {bsaPreview.toFixed(2)} m² → {dosePreview} mg</span>
@@ -374,7 +412,7 @@ export function OncologyPage() {
             </div>
 
             {/* Pre-Chemo Labs */}
-            <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 p-3 space-y-2">
+            <div className="rounded-lg border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 bg-[#F6F3EC]/70 dark:bg-[#141824]/70 p-3 space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-slate-700 dark:text-slate-200">Pre-Chemo Lab Clearance Gates</span>
                 <Badge tone={labGatePreview.allOk ? 'emerald' : 'rose'}>{labGatePreview.allOk ? 'Cleared' : 'Hold Required'}</Badge>

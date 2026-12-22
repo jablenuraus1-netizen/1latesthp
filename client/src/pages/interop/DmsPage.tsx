@@ -1,18 +1,22 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Clock,
   Download,
   Eye,
+  FileCheck,
   FileText,
   Lock,
   Plus,
   Search,
   Shield,
+  ShieldAlert,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { PhotoUploader } from '../../components/ui/PhotoUploader';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
@@ -179,8 +183,8 @@ export function DmsPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Document Management (DMS)</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold tracking-tight text-[#232A3F] dark:text-[#EEF0F6]">Document Management (DMS)</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Version-controlled clinical and administrative repository covering Discharge Summaries, Lab PDFs, Consent Scans, Insurance Policies, and SOPs.
           </p>
         </div>
@@ -195,34 +199,57 @@ export function DmsPage() {
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Total Documents</p>
-          <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100 mt-1">{summary.total ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5">{summary.clinicalCount ?? 0} core clinical docs</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Restricted PHI</p>
-          <p className="text-2xl font-bold tabular-nums text-rose-600 mt-1">{summary.restrictedPhi ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5">Role-gated access</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Legal Holds</p>
-          <p className="text-2xl font-bold tabular-nums text-indigo-600 mt-1">{summary.legalHold ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5">Protected from purge</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Expiring (≤60d)</p>
-          <p className={`text-2xl font-bold tabular-nums mt-1 ${(summary.expiringSoon ?? 0) > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
-            {summary.expiringSoon ?? 0}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5">Review / renewal due</p>
-        </Card>
-        <Card className="p-4 col-span-2 lg:col-span-1">
-          <p className="text-xs font-medium text-slate-500">Active SOPs</p>
-          <p className="text-2xl font-bold tabular-nums text-emerald-600 mt-1">{summary.sopCount ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5">Hospital-wide access</p>
-        </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+        <KpiCard
+          title="Total Documents"
+          value={summary.total ?? 0}
+          icon={FileText}
+          tone="sky"
+          subtitle={`${summary.clinicalCount ?? 0} core clinical docs`}
+          onClick={() => { setAccessFilter('ALL'); setRetFilter('ALL'); setCatFilter('ALL'); }}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Restricted PHI"
+          value={summary.restrictedPhi ?? 0}
+          icon={ShieldAlert}
+          tone="butter"
+          subtitle="Role-gated access"
+          onClick={() => setAccessFilter(accessFilter === 'RESTRICTED_PHI' ? 'ALL' : 'RESTRICTED_PHI')}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Legal Holds"
+          value={summary.legalHold ?? 0}
+          icon={Lock}
+          tone="aqua"
+          subtitle="Protected from purge"
+          onClick={() => setRetFilter(retFilter === 'LEGAL_HOLD' ? 'ALL' : 'LEGAL_HOLD')}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Expiring (≤60d)"
+          value={summary.expiringSoon ?? 0}
+          icon={Clock}
+          tone="butter"
+          subtitle="Review / renewal due"
+          badge={
+            (summary.expiringSoon ?? 0) > 0
+              ? { tone: 'warning', label: 'Due Soon' }
+              : { tone: 'ok', label: 'Current' }
+          }
+          onClick={() => setRetFilter(retFilter === 'EXPIRING_SOON' ? 'ALL' : 'EXPIRING_SOON')}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Active SOPs"
+          value={summary.sopCount ?? 0}
+          icon={FileCheck}
+          tone="lime"
+          subtitle="Hospital-wide access"
+          onClick={() => setCatFilter(catFilter === 'SOPs' ? 'ALL' : 'SOPs')}
+          loading={isLoading}
+        />
       </div>
 
       {/* Filters */}
@@ -262,12 +289,12 @@ export function DmsPage() {
           <Button variant="secondary" onClick={() => refetch()}>Retry</Button>
         </Card>
       ) : isLoading ? (
-        <Card className="p-10 text-center text-sm text-slate-500">Loading document repository...</Card>
+        <Card className="overflow-hidden"><TableSkeleton rows={5} cols={5} /></Card>
       ) : (
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm table-auto">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-500 uppercase">
+              <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-xs text-slate-500 uppercase">
                 <tr>
                   <th className="px-2.5 py-2.5 text-left font-medium">Document</th>
                   <th className="px-2.5 py-2.5 text-left font-medium">Category</th>
@@ -278,20 +305,20 @@ export function DmsPage() {
                   <th className="px-2.5 py-2.5 text-right font-medium">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                 {filtered.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="px-4 py-8 text-center text-slate-500">No documents match your search or filters.</td>
                   </tr>
                 ) : filtered.map((d) => (
-                  <tr key={d.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                  <tr key={d.id} className="hover:bg-[#F6F3EC]/50 dark:hover:bg-[#252D42]/50">
                     <td className="px-2.5 py-2.5 max-w-[230px]">
                       <div className="flex items-start gap-2">
                         {Boolean(d.fileUrl) && (String(d.mimeType ?? '').startsWith('image/') || String(d.fileUrl).includes('/uploads/') || /\.(jpe?g|png|webp)$/i.test(String(d.fileUrl))) ? (
                           <button
                             type="button"
                             onClick={() => setDocPreview({ title: `${d.docCode} — ${d.title}`, url: d.fileUrl })}
-                            className="w-8 h-8 rounded overflow-hidden border border-slate-200 dark:border-slate-700 shrink-0 bg-slate-100 hover:ring-2 hover:ring-teal-500 transition"
+                            className="w-8 h-8 rounded overflow-hidden border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 shrink-0 bg-slate-100 hover:ring-2 hover:ring-teal-500 transition"
                             title="Preview document image"
                           >
                             <img src={d.fileUrl} alt={d.title} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
@@ -300,7 +327,7 @@ export function DmsPage() {
                           <FileText className="h-4 w-4 text-slate-400 mt-0.5 shrink-0" />
                         )}
                         <div className="min-w-0">
-                          <p className="font-medium text-slate-900 dark:text-slate-100 line-clamp-1">{d.title}</p>
+                          <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6] line-clamp-1">{d.title}</p>
                           <p className="text-xs text-slate-500 tabular-nums truncate">{fmtSize(d.fileSizeKb)}</p>
                         </div>
                       </div>
@@ -343,17 +370,17 @@ export function DmsPage() {
         <QuickModal title={`${selected.docCode} — Version ${selected.versionLabel}`} onClose={() => setSelected(null)} size="md">
           <div className="space-y-4 text-sm">
             <div>
-              <h3 className="font-semibold text-slate-900 dark:text-slate-100">{selected.title}</h3>
+              <h3 className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">{selected.title}</h3>
               <p className="text-xs text-slate-500 mt-1">{selected.summary}</p>
             </div>
-            <div className="grid grid-cols-2 gap-3 text-xs pt-2 border-t border-slate-200 dark:border-slate-800">
+            <div className="grid grid-cols-2 gap-3 text-xs pt-2 border-t border-[#232A3F]/10 dark:border-[#EEF0F6]/10">
               <div>
                 <p className="text-slate-500">Category</p>
-                <p className="font-medium text-slate-900 dark:text-slate-100 mt-0.5">{selected.category}</p>
+                <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">{selected.category}</p>
               </div>
               <div>
                 <p className="text-slate-500">Patient / Scope</p>
-                <p className="font-medium text-slate-900 dark:text-slate-100 mt-0.5">{selected.patientName}</p>
+                <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">{selected.patientName}</p>
               </div>
               <div>
                 <p className="text-slate-500">Access Level</p>
@@ -361,23 +388,23 @@ export function DmsPage() {
               </div>
               <div>
                 <p className="text-slate-500">Retention / Expiry</p>
-                <p className="font-medium tabular-nums text-slate-900 dark:text-slate-100 mt-0.5">
+                <p className="font-medium tabular-nums text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">
                   {selected.retentionYears} yrs · Exp. {fmtDateOnly(selected.expiresAt)}
                 </p>
               </div>
               <div>
                 <p className="text-slate-500">Uploaded By</p>
-                <p className="font-medium text-slate-900 dark:text-slate-100 mt-0.5">{selected.uploadedBy}</p>
+                <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">{selected.uploadedBy}</p>
               </div>
               <div>
                 <p className="text-slate-500">File Info</p>
-                <p className="font-medium tabular-nums text-slate-900 dark:text-slate-100 mt-0.5">
+                <p className="font-medium tabular-nums text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">
                   {fmtSize(selected.fileSizeKb)} · {String(selected.mimeType ?? '').startsWith('image/') ? 'Image Scan' : 'PDF'}
                 </p>
               </div>
             </div>
             {Boolean(selected.fileUrl) && (String(selected.mimeType ?? '').startsWith('image/') || String(selected.fileUrl).includes('/uploads/') || /\.(jpe?g|png|webp)$/i.test(String(selected.fileUrl))) && (
-              <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-2 space-y-2">
+              <div className="rounded-2xl border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 bg-slate-50 dark:bg-slate-950 p-2 space-y-2">
                 <div className="flex items-center justify-between text-xs text-slate-500 px-1">
                   <span>Attached Document Image</span>
                   <button
@@ -410,7 +437,7 @@ export function DmsPage() {
                 patchMut.mutate({ id: selected.id, payload: { fileUrl: url || null, mimeType: nextMime } });
               }}
             />
-            <div className="flex flex-wrap justify-between items-center gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+            <div className="flex flex-wrap justify-between items-center gap-2 pt-3 border-t border-[#232A3F]/10 dark:border-[#EEF0F6]/10">
               <div className="flex items-center gap-2">
                 <Button
                   variant="secondary"
@@ -513,15 +540,15 @@ export function DmsPage() {
           onClick={() => setDocPreview(null)}
         >
           <div
-            className="relative max-w-3xl w-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 p-4 shadow-2xl"
+            className="relative max-w-3xl w-full bg-[#FFFFFF] dark:bg-[#1D2334] rounded-xl border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 p-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-200 dark:border-slate-800">
-              <h3 className="font-semibold text-slate-900 dark:text-white truncate">{docPreview.title}</h3>
+            <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10">
+              <h3 className="font-semibold text-[#232A3F] dark:text-[#EEF0F6] truncate">{docPreview.title}</h3>
               <button
                 type="button"
                 onClick={() => setDocPreview(null)}
-                className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="p-1 rounded-lg text-slate-500 hover:bg-[#F6F3EC] dark:hover:bg-[#252D42]"
               >
                 <X className="w-4 h-4" />
               </button>

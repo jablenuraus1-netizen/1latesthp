@@ -1,7 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Activity,
+  AlertTriangle,
+  CheckCircle2,
   Download,
+  Gauge,
   Network,
   Plus,
   RefreshCw,
@@ -9,7 +13,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { downloadCsvFile, fmtDateTime, fmtEnum } from '../../lib/utils';
 
@@ -137,8 +142,8 @@ export function InteropPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Interop Engine (HL7 / FHIR)</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold tracking-tight text-[#232A3F] dark:text-[#EEF0F6]">Interop Engine (HL7 / FHIR)</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Endpoint connectivity, HL7 v2 (ADT, ORU, ORM) &amp; FHIR R4 message queues, delivery throughput, and payload inspection.
           </p>
         </div>
@@ -153,48 +158,69 @@ export function InteropPage() {
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Active Endpoints</p>
-          <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100 mt-1">
-            {summary.activeEndpoints ?? 0}/{summary.totalEndpoints ?? 0}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5">HL7 MLLP &amp; FHIR R4</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Throughput Today</p>
-          <p className="text-2xl font-bold tabular-nums text-indigo-600 mt-1">{(summary.throughputToday ?? 0).toLocaleString()}</p>
-          <p className="text-xs text-slate-500 mt-0.5">Exchanged messages</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Delivered Queue</p>
-          <p className="text-2xl font-bold tabular-nums text-emerald-600 mt-1">{summary.delivered ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5 tabular-nums">{summary.queued ?? 0} queued</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Retrying / Failed</p>
-          <p className={`text-2xl font-bold tabular-nums mt-1 ${((summary.failed ?? 0) + (summary.retrying ?? 0)) > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-            {(summary.failed ?? 0) + (summary.retrying ?? 0)}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5 tabular-nums">{summary.retrying ?? 0} retrying · {summary.failed ?? 0} failed</p>
-        </Card>
-        <Card className="p-4 col-span-2 lg:col-span-1">
-          <p className="text-xs font-medium text-slate-500">Error Rate</p>
-          <p className={`text-2xl font-bold tabular-nums mt-1 ${(summary.errorRatePct ?? 0) > 10 ? 'text-rose-600' : (summary.errorRatePct ?? 0) > 2 ? 'text-amber-600' : 'text-emerald-600'}`}>
-            {summary.errorRatePct ?? 0}%
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5">Across monitored window</p>
-        </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+        <KpiCard
+          title="Active Endpoints"
+          value={`${summary.activeEndpoints ?? 0}/${summary.totalEndpoints ?? 0}`}
+          icon={Network}
+          tone="sky"
+          subtitle="HL7 MLLP & FHIR R4"
+          onClick={() => setTab('endpoints')}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Throughput Today"
+          value={(summary.throughputToday ?? 0).toLocaleString()}
+          icon={Activity}
+          tone="lime"
+          subtitle="Exchanged messages"
+          onClick={() => setTab('messages')}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Delivered Queue"
+          value={summary.delivered ?? 0}
+          icon={CheckCircle2}
+          tone="aqua"
+          subtitle={`${summary.queued ?? 0} queued`}
+          onClick={() => { setTab('messages'); setStatusFilter('DELIVERED'); }}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Retrying / Failed"
+          value={(summary.failed ?? 0) + (summary.retrying ?? 0)}
+          icon={AlertTriangle}
+          tone="butter"
+          subtitle={`${summary.retrying ?? 0} retrying · ${summary.failed ?? 0} failed`}
+          badge={
+            (summary.failed ?? 0) > 0
+              ? { tone: 'critical', label: `${summary.failed} failed` }
+              : (summary.retrying ?? 0) > 0
+                ? { tone: 'warning', label: 'Retrying' }
+                : { tone: 'ok', label: 'Healthy' }
+          }
+          onClick={() => { setTab('messages'); setStatusFilter('FAILED'); }}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Error Rate"
+          value={`${summary.errorRatePct ?? 0}%`}
+          icon={Gauge}
+          tone={(summary.errorRatePct ?? 0) > 10 ? 'butter' : 'aqua'}
+          subtitle="Across monitored window"
+          progress={Math.min(100, Number(summary.errorRatePct ?? 0))}
+          loading={isLoading}
+        />
       </div>
 
       {/* Tabs & Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800/80">
+        <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#F6F3EC] dark:bg-[#141824] border border-[#232A3F]/8 dark:border-[#EEF0F6]/8">
           <button
             type="button"
             onClick={() => setTab('messages')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap shrink-0 ${
-              tab === 'messages' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-400'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-full transition whitespace-nowrap shrink-0 ${
+              tab === 'messages' ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm' : 'text-slate-600 dark:text-slate-400'
             }`}
           >
             Message Monitor ({messages.length})
@@ -202,8 +228,8 @@ export function InteropPage() {
           <button
             type="button"
             onClick={() => setTab('endpoints')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap shrink-0 ${
-              tab === 'endpoints' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-400'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-full transition whitespace-nowrap shrink-0 ${
+              tab === 'endpoints' ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm' : 'text-slate-600 dark:text-slate-400'
             }`}
           >
             Endpoints ({endpoints.length})
@@ -243,12 +269,12 @@ export function InteropPage() {
           <Button variant="secondary" onClick={() => refetch()}>Retry</Button>
         </Card>
       ) : isLoading ? (
-        <Card className="p-10 text-center text-sm text-slate-500">Loading HL7 / FHIR queues...</Card>
+        <Card className="overflow-hidden"><TableSkeleton rows={5} cols={5} /></Card>
       ) : tab === 'messages' ? (
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm table-auto">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-500 uppercase">
+              <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-xs text-slate-500 uppercase">
                 <tr>
                   <th className="px-2.5 py-2.5 text-left font-medium">Timestamp</th>
                   <th className="px-2.5 py-2.5 text-left font-medium">Protocol / Type</th>
@@ -259,13 +285,13 @@ export function InteropPage() {
                   <th className="px-2.5 py-2.5 text-right font-medium">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                 {filteredMessages.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="px-4 py-8 text-center text-slate-500">No messages match your filters.</td>
                   </tr>
                 ) : filteredMessages.map((m) => (
-                  <tr key={`${m.protocol}-${m.id}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                  <tr key={`${m.protocol}-${m.id}`} className="hover:bg-[#F6F3EC]/50 dark:hover:bg-[#252D42]/50">
                     <td className="px-2.5 py-2.5 whitespace-nowrap">
                       <p className="text-xs font-medium tabular-nums text-slate-700 dark:text-slate-200">{fmtDateTime(m.createdAt)}</p>
                     </td>
@@ -316,7 +342,7 @@ export function InteropPage() {
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm table-auto">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-500 uppercase">
+              <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-xs text-slate-500 uppercase">
                 <tr>
                   <th className="px-2.5 py-2.5 text-left font-medium">Endpoint</th>
                   <th className="px-2.5 py-2.5 text-left font-medium">Protocol</th>
@@ -328,14 +354,14 @@ export function InteropPage() {
                   <th className="px-2.5 py-2.5 text-right font-medium">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                 {filteredEndpoints.map((ep) => (
-                  <tr key={ep.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                  <tr key={ep.id} className="hover:bg-[#F6F3EC]/50 dark:hover:bg-[#252D42]/50">
                     <td className="px-2.5 py-2.5 max-w-[220px]">
                       <div className="flex items-start gap-2">
                         <Network className="h-4 w-4 text-slate-400 mt-0.5 shrink-0" />
                         <div className="min-w-0">
-                          <p className="font-medium text-slate-900 dark:text-slate-100 truncate">{ep.name}</p>
+                          <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6] truncate">{ep.name}</p>
                           <p className="text-xs font-mono text-slate-500 truncate">{ep.url}</p>
                         </div>
                       </div>
@@ -377,11 +403,11 @@ export function InteropPage() {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               <div>
                 <p className="text-slate-500">Protocol</p>
-                <p className="font-medium text-slate-900 dark:text-slate-100 mt-0.5">{inspectMsg.protocol}</p>
+                <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">{inspectMsg.protocol}</p>
               </div>
               <div>
                 <p className="text-slate-500">Endpoint</p>
-                <p className="font-medium text-slate-900 dark:text-slate-100 mt-0.5">{inspectMsg.endpointName}</p>
+                <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">{inspectMsg.endpointName}</p>
               </div>
               <div>
                 <p className="text-slate-500">Status</p>
@@ -389,7 +415,7 @@ export function InteropPage() {
               </div>
               <div>
                 <p className="text-slate-500">Attempts / Latency</p>
-                <p className="font-medium tabular-nums text-slate-900 dark:text-slate-100 mt-0.5">
+                <p className="font-medium tabular-nums text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">
                   {inspectMsg.attempts} · {inspectMsg.latencyMs > 0 ? `${inspectMsg.latencyMs} ms` : '—'}
                 </p>
               </div>

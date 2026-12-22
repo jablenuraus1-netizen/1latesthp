@@ -1,8 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   ArrowDownLeft,
+  ArrowRightLeft,
   ArrowUpRight,
+  Clock,
   Download,
   Plus,
   RefreshCw,
@@ -10,7 +13,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 import { downloadCsvFile, fmtDateOnly, sortByNameAsc } from '../../lib/utils';
@@ -119,8 +123,8 @@ export function ReferralsPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Referrals Tracker</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold tracking-tight text-[#232A3F] dark:text-[#EEF0F6]">Referrals Tracker</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Inbound and outbound provider referral management with urgency prioritization, pipeline stages, and turnaround tracking.
           </p>
         </div>
@@ -138,34 +142,56 @@ export function ReferralsPage() {
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Total Referrals</p>
-          <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100 mt-1">{summary.total ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5 tabular-nums">{summary.completedCount ?? 0} completed</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Inbound</p>
-          <p className="text-2xl font-bold tabular-nums text-indigo-600 mt-1">{summary.inbound ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5">External to Evercare</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Outbound</p>
-          <p className="text-2xl font-bold tabular-nums text-blue-600 mt-1">{summary.outbound ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5">Evercare to partners</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Stat / Urgent Open</p>
-          <p className={`text-2xl font-bold tabular-nums mt-1 ${(summary.statUrgentOpen ?? 0) > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-            {summary.statUrgentOpen ?? 0}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5">Priority attention</p>
-        </Card>
-        <Card className="p-4 col-span-2 lg:col-span-1">
-          <p className="text-xs font-medium text-slate-500">Avg Turnaround</p>
-          <p className="text-2xl font-bold tabular-nums text-emerald-600 mt-1">{summary.avgTurnaroundHours ?? 0}h</p>
-          <p className="text-xs text-slate-500 mt-0.5">Intake to disposition</p>
-        </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+        <KpiCard
+          title="Total Referrals"
+          value={summary.total ?? 0}
+          icon={ArrowRightLeft}
+          tone="sky"
+          subtitle={`${summary.completedCount ?? 0} completed`}
+          onClick={() => { setDirFilter('ALL'); setStatusFilter('ALL'); }}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Inbound"
+          value={summary.inbound ?? 0}
+          icon={ArrowDownLeft}
+          tone="aqua"
+          subtitle="External to Evercare"
+          onClick={() => setDirFilter(dirFilter === 'Inbound' ? 'ALL' : 'Inbound')}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Outbound"
+          value={summary.outbound ?? 0}
+          icon={ArrowUpRight}
+          tone="lime"
+          subtitle="Evercare to partners"
+          onClick={() => setDirFilter(dirFilter === 'Outbound' ? 'ALL' : 'Outbound')}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Stat / Urgent Open"
+          value={summary.statUrgentOpen ?? 0}
+          icon={AlertTriangle}
+          tone="butter"
+          subtitle="Priority attention"
+          badge={
+            (summary.statUrgentOpen ?? 0) > 0
+              ? { tone: 'warning', label: 'Urgent' }
+              : { tone: 'ok', label: 'Clear' }
+          }
+          onClick={() => setUrgencyFilter(urgencyFilter === 'Stat' ? 'ALL' : 'Stat')}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Avg Turnaround"
+          value={`${summary.avgTurnaroundHours ?? 0}h`}
+          icon={Clock}
+          tone="aqua"
+          subtitle="Intake to disposition"
+          loading={isLoading}
+        />
       </div>
 
       {/* Pipeline Summary Strip */}
@@ -180,11 +206,11 @@ export function ReferralsPage() {
               className={`rounded-xl border px-3.5 py-2.5 text-left transition ${
                 active
                   ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/30'
-                  : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                  : 'border-[#232A3F]/10 dark:border-[#EEF0F6]/10 bg-[#FFFFFF] dark:bg-[#1D2334] hover:bg-[#F6F3EC] dark:hover:bg-[#252D42]/50'
               }`}
             >
               <p className="text-[11px] font-medium text-slate-500">{p.stage}</p>
-              <p className="text-lg font-bold tabular-nums text-slate-900 dark:text-slate-100 mt-0.5">{p.count}</p>
+              <p className="text-lg font-bold tabular-nums text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">{p.count}</p>
             </button>
           );
         })}
@@ -224,12 +250,12 @@ export function ReferralsPage() {
           <Button variant="secondary" onClick={() => refetch()}>Retry</Button>
         </Card>
       ) : isLoading ? (
-        <Card className="p-10 text-center text-sm text-slate-500">Loading referrals...</Card>
+        <Card className="overflow-hidden"><TableSkeleton rows={5} cols={5} /></Card>
       ) : (
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-xs table-auto">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-[11px] text-slate-500 uppercase">
+              <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-[11px] text-slate-500 uppercase">
                 <tr>
                   <th className="px-2.5 py-2.5 text-left font-medium">Direction</th>
                   <th className="px-2.5 py-2.5 text-left font-medium">Patient</th>
@@ -241,13 +267,13 @@ export function ReferralsPage() {
                   <th className="px-2.5 py-2.5 text-right font-medium">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                 {filtered.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="px-4 py-8 text-center text-slate-500">No referrals match your filters.</td>
                   </tr>
                 ) : filtered.map((r) => (
-                  <tr key={r.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                  <tr key={r.id} className="hover:bg-[#F6F3EC]/50 dark:hover:bg-[#252D42]/50">
                     <td className="px-2.5 py-2.5 whitespace-nowrap">
                       <span className="inline-flex items-center gap-1 font-medium text-slate-700 dark:text-slate-200">
                         {r.direction === 'Inbound' ? <ArrowDownLeft className="h-3.5 w-3.5 text-indigo-500" /> : <ArrowUpRight className="h-3.5 w-3.5 text-blue-500" />}
@@ -255,7 +281,7 @@ export function ReferralsPage() {
                       </span>
                     </td>
                     <td className="px-2.5 py-2.5 whitespace-nowrap">
-                      <p className="font-medium text-slate-900 dark:text-slate-100">{r.patientName}</p>
+                      <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">{r.patientName}</p>
                     </td>
                     <td className="px-2.5 py-2.5 max-w-[190px]">
                       <p className="font-medium text-slate-800 dark:text-slate-200 truncate">{r.provider}</p>
@@ -310,7 +336,7 @@ export function ReferralsPage() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <p className="text-slate-500">Patient</p>
-                <p className="font-semibold text-slate-900 dark:text-slate-100 mt-0.5">{selected.patientName}</p>
+                <p className="font-semibold text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">{selected.patientName}</p>
               </div>
               <div>
                 <p className="text-slate-500">Direction / Urgency</p>
@@ -321,22 +347,22 @@ export function ReferralsPage() {
               </div>
               <div>
                 <p className="text-slate-500">Referring Facility</p>
-                <p className="font-medium text-slate-900 dark:text-slate-100 mt-0.5">{selected.provider}</p>
+                <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">{selected.provider}</p>
               </div>
               <div>
                 <p className="text-slate-500">Referring Physician</p>
-                <p className="font-medium text-slate-900 dark:text-slate-100 mt-0.5">{selected.referringPhysician}</p>
+                <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">{selected.referringPhysician}</p>
               </div>
               <div>
                 <p className="text-slate-500">Specialty / Unit</p>
-                <p className="font-medium text-slate-900 dark:text-slate-100 mt-0.5">{selected.specialty} · {selected.targetDepartment}</p>
+                <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">{selected.specialty} · {selected.targetDepartment}</p>
               </div>
               <div>
                 <p className="text-slate-500">Turnaround</p>
-                <p className="font-medium tabular-nums text-slate-900 dark:text-slate-100 mt-0.5">{selected.turnaroundHours} hours</p>
+                <p className="font-medium tabular-nums text-[#232A3F] dark:text-[#EEF0F6] mt-0.5">{selected.turnaroundHours} hours</p>
               </div>
             </div>
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="pt-2 border-t border-[#232A3F]/8 dark:border-[#EEF0F6]/8">
               <p className="text-slate-500">Clinical Reason</p>
               <p className="text-slate-800 dark:text-slate-200 mt-0.5">{selected.reason}</p>
             </div>

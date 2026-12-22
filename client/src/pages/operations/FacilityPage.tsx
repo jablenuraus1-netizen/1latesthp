@@ -7,12 +7,14 @@ import {
   Download,
   Plus,
   Search,
+  ShieldAlert,
   Wrench,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { Avatar } from '../../components/ui/Avatar';
 import { PhotoUploader } from '../../components/ui/PhotoUploader';
@@ -139,8 +141,8 @@ export function FacilityPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Facility Maintenance</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Facility Maintenance</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Hospital plant work orders, medical gas &amp; HVAC SLAs, technician dispatch, and preventive maintenance schedules.
           </p>
         </div>
@@ -155,48 +157,82 @@ export function FacilityPage() {
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Active Work Orders</p>
-          <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100 mt-1">
-            {(summary.open ?? 0) + (summary.inProgress ?? 0)}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5">{summary.open ?? 0} open · {summary.inProgress ?? 0} in progress</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Critical Open</p>
-          <p className={`text-2xl font-bold tabular-nums mt-1 ${(summary.critical ?? 0) > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-            {summary.critical ?? 0}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5">2-hour response SLA</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">SLA Breached</p>
-          <p className={`text-2xl font-bold tabular-nums mt-1 ${(summary.slaBreached ?? 0) > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-            {summary.slaBreached ?? 0}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5">Immediate escalation</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Total Downtime</p>
-          <p className="text-2xl font-bold tabular-nums text-amber-600 mt-1">{summary.totalDowntimeHours ?? 0}h</p>
-          <p className="text-xs text-slate-500 mt-0.5">Logged across active units</p>
-        </Card>
-        <Card className="p-4 col-span-2 lg:col-span-1">
-          <p className="text-xs font-medium text-slate-500">PM Due Soon</p>
-          <p className="text-2xl font-bold tabular-nums text-indigo-600 mt-1">{summary.pmDueSoon ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5">Of {pmSchedule.length} scheduled assets</p>
-        </Card>
-      </div>
+      {(() => {
+        const activeCount = (summary.open ?? 0) + (summary.inProgress ?? 0);
+        const criticalCount = summary.critical ?? 0;
+        const breachedCount = summary.slaBreached ?? 0;
+        const pmDueCount = summary.pmDueSoon ?? 0;
+        const pmCompletedPct = pmSchedule.length > 0
+          ? Math.round((pmSchedule.filter((p) => p.status === 'COMPLETED').length / pmSchedule.length) * 100)
+          : 0;
+        return (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+            <KpiCard
+              tone="sky"
+              title="Active Work Orders"
+              value={activeCount}
+              icon={Wrench}
+              subtitle={`${summary.open ?? 0} open · ${summary.inProgress ?? 0} in progress`}
+              trendIcon="activity"
+              loading={isLoading}
+              onClick={() => { setTab('orders'); setStatusFilter('ALL'); setPrioFilter('ALL'); }}
+            />
+            <KpiCard
+              tone="butter"
+              title="Critical Open"
+              value={criticalCount}
+              icon={AlertTriangle}
+              subtitle="2-hour response SLA"
+              trendIcon="none"
+              badge={criticalCount > 0 ? { tone: 'critical', label: 'Urgent SLA' } : { tone: 'ok', label: 'All Clear' }}
+              loading={isLoading}
+              onClick={() => { setTab('orders'); setPrioFilter(prioFilter === 'CRITICAL' ? 'ALL' : 'CRITICAL'); }}
+            />
+            <KpiCard
+              tone="aqua"
+              title="SLA Breached"
+              value={breachedCount}
+              icon={ShieldAlert}
+              subtitle="Immediate escalation"
+              trendIcon="none"
+              badge={breachedCount > 0 ? { tone: 'critical', label: 'Overdue' } : { tone: 'ok', label: 'On Track' }}
+              loading={isLoading}
+              onClick={() => { setTab('orders'); setStatusFilter('ALL'); }}
+            />
+            <KpiCard
+              tone="lime"
+              title="Total Downtime"
+              value={`${summary.totalDowntimeHours ?? 0}h`}
+              icon={Clock}
+              subtitle="Logged across active units"
+              trendIcon="activity"
+              loading={isLoading}
+            />
+            <KpiCard
+              tone="sky"
+              title="PM Due Soon"
+              value={pmDueCount}
+              icon={CalendarClock}
+              subtitle={`Of ${pmSchedule.length} scheduled ${pmSchedule.length === 1 ? 'asset' : 'assets'}`}
+              progress={pmSchedule.length > 0 ? pmCompletedPct : undefined}
+              progressLabel={pmSchedule.length > 0 ? `${pmCompletedPct}% completed` : undefined}
+              badge={pmDueCount > 0 ? { tone: 'warning', label: 'Due Soon' } : undefined}
+              trendIcon="none"
+              loading={isLoading}
+              onClick={() => setTab('pm')}
+            />
+          </div>
+        );
+      })()}
 
       {/* Tabs & Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800/80">
+        <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#F6F3EC] dark:bg-[#141824] border border-[#232A3F]/8 dark:border-[#EEF0F6]/8">
           <button
             type="button"
             onClick={() => setTab('orders')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap shrink-0 ${
-              tab === 'orders' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-400'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-full transition whitespace-nowrap shrink-0 ${
+              tab === 'orders' ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm' : 'text-slate-600 dark:text-slate-400'
             }`}
           >
             Work Orders ({workOrders.length})
@@ -204,8 +240,8 @@ export function FacilityPage() {
           <button
             type="button"
             onClick={() => setTab('pm')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap shrink-0 ${
-              tab === 'pm' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-400'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-full transition whitespace-nowrap shrink-0 ${
+              tab === 'pm' ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm' : 'text-slate-600 dark:text-slate-400'
             }`}
           >
             PM Schedule ({pmSchedule.length})
@@ -242,12 +278,12 @@ export function FacilityPage() {
       </div>
 
       {isLoading ? (
-        <Card className="p-10 text-center text-sm text-slate-500">Loading facility maintenance data...</Card>
+        <Card className="overflow-hidden"><TableSkeleton rows={5} cols={5} /></Card>
       ) : tab === 'orders' ? (
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm table-auto">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-500 uppercase">
+              <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-xs text-slate-500 uppercase">
                 <tr>
                   <th className="text-left px-3.5 py-3 font-medium">Order</th>
                   <th className="text-left px-3.5 py-3 font-medium">System</th>
@@ -258,9 +294,9 @@ export function FacilityPage() {
                   <th className="text-right px-3.5 py-3 font-medium">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                 {filteredOrders.map((w) => (
-                  <tr key={w.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                  <tr key={w.id} className="hover:bg-[#F6F3EC]/60 dark:hover:bg-[#252D42]/60">
                     <td className="px-3.5 py-3 align-top">
                       <div className="flex items-start gap-2.5">
                         {w.photoUrl ? (
@@ -274,7 +310,7 @@ export function FacilityPage() {
                           </button>
                         ) : null}
                         <div>
-                          <p className="font-medium text-slate-900 dark:text-slate-100">{w.title}</p>
+                          <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">{w.title}</p>
                           <p className="text-xs text-slate-500 mt-0.5">{w.location}</p>
                         </div>
                       </div>
@@ -316,7 +352,7 @@ export function FacilityPage() {
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-500 uppercase">
+              <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-xs text-slate-500 uppercase">
                 <tr>
                   <th className="text-left px-3.5 py-3 font-medium">Plant Asset</th>
                   <th className="text-left px-3.5 py-3 font-medium">System &amp; Cadence</th>
@@ -326,11 +362,11 @@ export function FacilityPage() {
                   <th className="text-right px-3.5 py-3 font-medium">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                 {filteredPm.map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                  <tr key={p.id} className="hover:bg-[#F6F3EC]/60 dark:hover:bg-[#252D42]/60">
                     <td className="px-3.5 py-3">
-                      <p className="font-medium text-slate-900 dark:text-slate-100">{p.asset}</p>
+                      <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">{p.asset}</p>
                       <p className="text-xs text-slate-500">{p.location} · Last: {fmtDateOnly(p.lastDone)}</p>
                     </td>
                     <td className="px-3.5 py-3 whitespace-nowrap text-xs text-slate-700 dark:text-slate-300">
@@ -418,7 +454,7 @@ export function FacilityPage() {
       {editing && (
         <QuickModal title={`Manage Work Order · ${editing.category}`} onClose={() => setEditing(null)}>
           <div className="space-y-3">
-            <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{editing.title}</p>
+            <p className="text-sm font-medium text-[#232A3F] dark:text-[#EEF0F6]">{editing.title}</p>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-medium text-slate-600 dark:text-slate-300">Status</label>
@@ -477,15 +513,15 @@ export function FacilityPage() {
           onClick={() => setPhotoPreview(null)}
         >
           <div
-            className="relative max-w-2xl w-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 p-4 shadow-2xl"
+            className="relative max-w-2xl w-full bg-[#FFFFFF] dark:bg-[#1D2334] rounded-xl border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 p-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-200 dark:border-slate-800">
-              <h3 className="font-semibold text-slate-900 dark:text-white truncate">{photoPreview.title}</h3>
+            <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10">
+              <h3 className="font-semibold text-[#232A3F] dark:text-[#EEF0F6] truncate">{photoPreview.title}</h3>
               <button
                 type="button"
                 onClick={() => setPhotoPreview(null)}
-                className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="p-1 rounded-lg text-slate-500 hover:bg-[#F6F3EC] dark:hover:bg-[#252D42]"
               >
                 <X className="w-4 h-4" />
               </button>

@@ -29,6 +29,7 @@ import {
   sortByNameAsc,
 } from '../../lib/utils';
 import { Badge, Button, Card, Input, Select, Skeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 import { Avatar } from '../../components/ui/Avatar';
@@ -266,7 +267,7 @@ export function DoctorPortalPage() {
             />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100 whitespace-normal break-words">
+                <h1 className="text-xl font-bold text-[#232A3F] dark:text-[#EEF0F6] whitespace-normal break-words">
                   Dr. {profile.firstName} {profile.lastName}
                 </h1>
                 <Badge tone="emerald">Physician Workspace</Badge>
@@ -315,51 +316,54 @@ export function DoctorPortalPage() {
       </Card>
 
       {/* 4-Column KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-slate-500">{t('Active OPD Queue')}</p>
-            <p className="text-2xl font-bold tabular-nums mt-1">{tn(data.kpis.activeQueueCount)}</p>
-            <p className="text-xs text-slate-500 mt-0.5 tabular-nums">{t(`${data.kpis.todayCount} scheduled today`)}</p>
-          </div>
-          <div className="h-10 w-10 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 flex items-center justify-center text-emerald-600">
-            <Stethoscope className="h-5 w-5" />
-          </div>
-        </Card>
-        <Card className="p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-slate-500">{t('Inpatient Rounds')}</p>
-            <p className="text-2xl font-bold tabular-nums mt-1">{tn(data.kpis.inpatientsCount)}</p>
-            <p className="text-xs text-slate-500 mt-0.5">{t('Active ward admissions')}</p>
-          </div>
-          <div className="h-10 w-10 rounded-lg bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center text-blue-600">
-            <BedDouble className="h-5 w-5" />
-          </div>
-        </Card>
-        <Card className="p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-slate-500">{t('ICU Escalation Alerts')}</p>
-            <p className="text-2xl font-bold tabular-nums mt-1 text-rose-600">{tn(data.kpis.icuAlertsCount)}</p>
-            <p className="text-xs text-slate-500 mt-0.5">{t('High NEWS2 / SOFA scores')}</p>
-          </div>
-          <div className="h-10 w-10 rounded-lg bg-rose-50 dark:bg-rose-950/60 flex items-center justify-center text-rose-600">
-            <AlertTriangle className="h-5 w-5" />
-          </div>
-        </Card>
-        <Card className="p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-slate-500">{t('Results to Review')}</p>
-            <p className="text-2xl font-bold tabular-nums mt-1">
-              {tn(data.kpis.pendingLabsCount + data.kpis.pendingRadCount)}
-            </p>
-            <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-              {t(`${data.kpis.pendingLabsCount} Lab · ${data.kpis.pendingRadCount} Imaging`)}
-            </p>
-          </div>
-          <div className="h-10 w-10 rounded-lg bg-amber-50 dark:bg-amber-950/60 flex items-center justify-center text-amber-600">
-            <FlaskConical className="h-5 w-5" />
-          </div>
-        </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          title={t('Active OPD Queue')}
+          value={tn(data.kpis.activeQueueCount)}
+          icon={Stethoscope}
+          tone="sky"
+          subtitle={t(`${data.kpis.todayCount} scheduled today`)}
+          progress={
+            data.kpis.todayCount > 0
+              ? Math.round(((data.kpis.todayCount - Math.min(data.kpis.activeQueueCount, data.kpis.todayCount)) / data.kpis.todayCount) * 100)
+              : 0
+          }
+          trendIcon="activity"
+          onClick={() => setQueueFilter('ACTIVE')}
+        />
+        <KpiCard
+          title={t('Inpatient Rounds')}
+          value={tn(data.kpis.inpatientsCount)}
+          icon={BedDouble}
+          tone="aqua"
+          subtitle={t('Active ward admissions')}
+          trendIcon="none"
+          onClick={() => navigate('/admissions')}
+        />
+        <KpiCard
+          title={t('ICU Escalation Alerts')}
+          value={tn(data.kpis.icuAlertsCount)}
+          icon={AlertTriangle}
+          tone="butter"
+          subtitle={t('High NEWS2 / SOFA scores')}
+          badge={data.kpis.icuAlertsCount > 0 ? { tone: 'critical', label: 'Escalate' } : { tone: 'ok', label: 'Stable' }}
+          trendIcon="activity"
+          onClick={() => navigate('/icu')}
+        />
+        <KpiCard
+          title={t('Results to Review')}
+          value={tn(data.kpis.pendingLabsCount + data.kpis.pendingRadCount)}
+          icon={FlaskConical}
+          tone="lime"
+          subtitle={t(`${data.kpis.pendingLabsCount} Lab · ${data.kpis.pendingRadCount} Imaging`)}
+          badge={
+            data.kpis.pendingLabsCount + data.kpis.pendingRadCount > 0
+              ? { tone: 'warning', label: 'Pending' }
+              : { tone: 'ok', label: 'Clear' }
+          }
+          trendIcon="none"
+          onClick={() => setDiagTab(data.kpis.pendingLabsCount >= data.kpis.pendingRadCount ? 'LAB' : 'RADIOLOGY')}
+        />
       </div>
 
       {/* Next Patient Focus + Full-Width Consultation Queue */}
@@ -367,7 +371,7 @@ export function DoctorPortalPage() {
         {/* Next Patient Card */}
         <Card className="p-5 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Next Patient in Queue</h2>
+            <h2 className="text-sm font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Next Patient in Queue</h2>
             {next && <Badge tone={appointmentStatusTone(next.status)}>{fmtEnum(next.status)}</Badge>}
           </div>
 
@@ -380,7 +384,7 @@ export function DoctorPortalPage() {
                   size="lg"
                 />
                 <div className="min-w-0">
-                  <p className="text-base font-bold text-slate-900 dark:text-slate-100 break-words">
+                  <p className="text-base font-bold text-[#232A3F] dark:text-[#EEF0F6] break-words">
                     {next.patient?.firstName} {next.patient?.lastName}
                   </p>
                   <p className="text-xs text-slate-500 tabular-nums">
@@ -392,7 +396,7 @@ export function DoctorPortalPage() {
                 </div>
               </div>
 
-              <div className="lg:col-span-4 rounded-lg bg-slate-50 dark:bg-slate-800/50 p-3 space-y-1.5 text-xs">
+              <div className="lg:col-span-4 rounded-lg bg-[#F6F3EC]/70 dark:bg-[#141824]/70 p-3 space-y-1.5 text-xs">
                 <p className="font-medium text-slate-700 dark:text-slate-200">
                   {isBn ? 'প্রধান সমস্যা:' : 'Chief Complaint:'}{' '}
                   <span className="font-normal text-slate-600 dark:text-slate-300">
@@ -448,16 +452,16 @@ export function DoctorPortalPage() {
         <Card className="p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Consultation Queue</h2>
+              <h2 className="text-sm font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Consultation Queue</h2>
               <p className="text-xs text-slate-500">Checked-in and upcoming appointments for your clinic</p>
             </div>
-            <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+            <div className="flex items-center gap-1 p-1 rounded-lg bg-[#F6F3EC] dark:bg-[#141824]">
               <button
                 type="button"
                 onClick={() => setQueueFilter('ACTIVE')}
                 className={`px-3 py-1 text-xs font-medium rounded-md transition whitespace-nowrap ${
                   queueFilter === 'ACTIVE'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm'
+                    ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm'
                     : 'text-slate-600 dark:text-slate-400'
                 }`}
               >
@@ -468,7 +472,7 @@ export function DoctorPortalPage() {
                 onClick={() => setQueueFilter('ALL')}
                 className={`px-3 py-1 text-xs font-medium rounded-md transition whitespace-nowrap ${
                   queueFilter === 'ALL'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm'
+                    ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm'
                     : 'text-slate-600 dark:text-slate-400'
                 }`}
               >
@@ -479,7 +483,7 @@ export function DoctorPortalPage() {
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+              <thead className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-slate-500">
                 <tr>
                   <th className="py-2 px-2 font-medium whitespace-nowrap">Token</th>
                   <th className="py-2 px-2 font-medium whitespace-nowrap">Patient</th>
@@ -489,9 +493,9 @@ export function DoctorPortalPage() {
                   <th className="py-2 pl-2 pr-1 text-right font-medium whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+              <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8/80">
                 {filteredQueue.slice(0, 10).map((appt: any) => (
-                  <tr key={appt.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                  <tr key={appt.id} className="hover:bg-[#F6F3EC]/60 dark:hover:bg-[#252D42]/60">
                     <td className="py-2 px-2 font-mono font-semibold tabular-nums whitespace-nowrap">
                       {fmtQueueToken(appt.queueNumber, appt.doctor ?? profile)}
                     </td>
@@ -502,7 +506,7 @@ export function DoctorPortalPage() {
                           name={`${appt.patient?.firstName ?? ''} ${appt.patient?.lastName ?? ''}`}
                           size="sm"
                         />
-                        <p className="font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                        <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6] whitespace-nowrap">
                           {appt.patient?.firstName} {appt.patient?.lastName}
                         </p>
                       </div>
@@ -574,7 +578,7 @@ export function DoctorPortalPage() {
         <Card className="p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Assigned Inpatients & ICU Alerts</h2>
+              <h2 className="text-sm font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Assigned Inpatients & ICU Alerts</h2>
               <p className="text-xs text-slate-500">Live critical care acuity and ward census</p>
             </div>
             <Button variant="ghost" className="text-xs" onClick={() => navigate('/icu')}>
@@ -589,12 +593,12 @@ export function DoctorPortalPage() {
                 {data.icuAlerts.slice(0, 4).map((alert: any) => (
                   <div
                     key={alert.id}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 dark:border-slate-800 p-2.5 text-xs"
+                    className="flex items-center justify-between gap-3 rounded-2xl border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 p-2.5 text-xs"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Avatar src={alert.photoUrl} name={alert.patientName} size="sm" />
                       <div className="min-w-0">
-                        <p className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                        <p className="font-semibold text-[#232A3F] dark:text-[#EEF0F6] truncate">
                           {alert.patientName} · <span className="font-normal text-slate-500">{alert.bedLabel}</span>
                         </p>
                         <p className="text-[11px] text-slate-500 tabular-nums">
@@ -620,7 +624,7 @@ export function DoctorPortalPage() {
 
           <div className="space-y-2">
             <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">Active Ward Inpatients</p>
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
               {(data.inpatients ?? []).slice(0, 5).map((adm: any) => (
                 <div key={adm.id} className="py-2.5 flex items-start justify-between gap-3 text-xs">
                   <div className="flex items-start gap-2.5 min-w-0 flex-1">
@@ -630,7 +634,7 @@ export function DoctorPortalPage() {
                       size="sm"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="font-medium text-slate-900 dark:text-slate-100">
+                      <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">
                         {adm.patient?.firstName} {adm.patient?.lastName}
                       </p>
                       <p className="text-[11px] text-slate-500 whitespace-normal break-words leading-snug mt-0.5">
@@ -651,16 +655,16 @@ export function DoctorPortalPage() {
         <Card className="p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Pending Lab & Radiology Results</h2>
+              <h2 className="text-sm font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Pending Lab & Radiology Results</h2>
               <p className="text-xs text-slate-500">Review results and acknowledge clinical reports</p>
             </div>
-            <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+            <div className="flex items-center gap-1 p-1 rounded-lg bg-[#F6F3EC] dark:bg-[#141824]">
               <button
                 type="button"
                 onClick={() => setDiagTab('LAB')}
                 className={`px-3 py-1 text-xs font-medium rounded-md transition whitespace-nowrap ${
                   diagTab === 'LAB'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm'
+                    ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm'
                     : 'text-slate-600 dark:text-slate-400'
                 }`}
               >
@@ -671,7 +675,7 @@ export function DoctorPortalPage() {
                 onClick={() => setDiagTab('RADIOLOGY')}
                 className={`px-3 py-1 text-xs font-medium rounded-md transition whitespace-nowrap ${
                   diagTab === 'RADIOLOGY'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm'
+                    ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm'
                     : 'text-slate-600 dark:text-slate-400'
                 }`}
               >
@@ -681,12 +685,12 @@ export function DoctorPortalPage() {
           </div>
 
           {diagTab === 'LAB' ? (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
               {(data.pendingLabs ?? []).slice(0, 8).map((lab: any) => (
                 <div key={lab.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                      <span className="font-semibold text-[#232A3F] dark:text-[#EEF0F6] truncate">
                         {lab.patient?.firstName} {lab.patient?.lastName}
                       </span>
                       <Badge tone={lab.priority === 'STAT' ? 'rose' : lab.priority === 'URGENT' ? 'amber' : 'neutral'}>
@@ -718,13 +722,13 @@ export function DoctorPortalPage() {
               ))}
             </div>
           ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
               {(data.pendingRadiology ?? []).slice(0, 8).map((rad: any) => (
                 <div key={rad.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <Scan className="h-3.5 w-3.5 text-slate-400" />
-                      <span className="font-semibold text-slate-900 dark:text-slate-100">{rad.modality}: {rad.studyName}</span>
+                      <span className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">{rad.modality}: {rad.studyName}</span>
                       <Badge tone={rad.status === 'REPORTED' ? 'emerald' : 'amber'}>{fmtEnum(rad.status)}</Badge>
                     </div>
                     <p className="text-slate-600 dark:text-slate-300 mt-0.5 truncate">
@@ -761,16 +765,16 @@ export function DoctorPortalPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
         <Card className="p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Upcoming Shift Schedule</h2>
+            <h2 className="text-sm font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Upcoming Shift Schedule</h2>
             <Button variant="ghost" className="text-xs" onClick={() => navigate('/shifts')}>Full Roster</Button>
           </div>
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
             {(data.shifts ?? []).slice(0, 6).map((sh: any) => (
               <div key={sh.id} className="py-2 flex items-center justify-between text-xs">
                 <div className="flex items-center gap-2.5">
                   <Clock className="h-3.5 w-3.5 text-slate-400" />
                   <div>
-                    <p className="font-medium text-slate-900 dark:text-slate-100 tabular-nums">
+                    <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6] tabular-nums">
                       {fmtDateOnly(sh.date)} · {sh.startTime}–{sh.endTime}
                     </p>
                     <p className="text-[11px] text-slate-500">{sh.wardName || profile.department}</p>
@@ -787,14 +791,14 @@ export function DoctorPortalPage() {
 
         <Card className="p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Leave Balances & Requests</h2>
+            <h2 className="text-sm font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Leave Balances & Requests</h2>
             <Button variant="secondary" className="text-xs px-2.5 py-1" onClick={() => setLeaveOpen(true)}>
               <Plus className="h-3.5 w-3.5" /> Request Leave
             </Button>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {(data.leaveBalances ?? []).map((lb: any) => (
-              <div key={lb.id} className="rounded-lg border border-slate-200 dark:border-slate-800 p-2.5">
+              <div key={lb.id} className="rounded-2xl border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 p-2.5">
                 <p className="text-[11px] text-slate-500">{fmtEnum(lb.leaveType)}</p>
                 <p className="text-base font-bold tabular-nums mt-0.5">
                   {tn(lb.remaining)} <span className="text-xs font-normal text-slate-400">/ {tn(lb.allocated)}{isBn ? 'দিন' : 'd'}</span>
@@ -802,7 +806,7 @@ export function DoctorPortalPage() {
               </div>
             ))}
           </div>
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
             {(data.leaveRequests ?? []).slice(0, 3).map((lr: any) => (
               <div key={lr.id} className="py-2 flex items-center justify-between text-xs">
                 <div>
@@ -860,7 +864,7 @@ export function DoctorPortalPage() {
               </Button>
             </div>
             {rxForm.items.map((item, idx) => (
-              <div key={idx} className="grid grid-cols-1 sm:grid-cols-6 gap-2 rounded-lg border border-slate-200 dark:border-slate-800 p-2.5">
+              <div key={idx} className="grid grid-cols-1 sm:grid-cols-6 gap-2 rounded-2xl border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 p-2.5">
                 <div className="sm:col-span-2">
                   <SearchableSelect
                     value={item.medicineId}
@@ -1021,7 +1025,7 @@ export function DoctorPortalPage() {
               <label className="text-xs font-medium text-slate-600 dark:text-slate-300">Subjective</label>
               <textarea
                 rows={3}
-                className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
+                className="mt-1 w-full rounded-lg border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 bg-white dark:bg-slate-950 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
                 placeholder="Patient history & symptoms..."
                 value={soapForm.subjective}
                 onChange={(e) => setSoapForm((f) => ({ ...f, subjective: e.target.value }))}
@@ -1031,7 +1035,7 @@ export function DoctorPortalPage() {
               <label className="text-xs font-medium text-slate-600 dark:text-slate-300">Objective</label>
               <textarea
                 rows={3}
-                className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
+                className="mt-1 w-full rounded-lg border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 bg-white dark:bg-slate-950 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
                 placeholder="Physical exam findings & vitals..."
                 value={soapForm.objective}
                 onChange={(e) => setSoapForm((f) => ({ ...f, objective: e.target.value }))}
@@ -1041,7 +1045,7 @@ export function DoctorPortalPage() {
               <label className="text-xs font-medium text-slate-600 dark:text-slate-300">Assessment</label>
               <textarea
                 rows={2}
-                className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
+                className="mt-1 w-full rounded-lg border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 bg-white dark:bg-slate-950 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
                 placeholder="Clinical impression..."
                 value={soapForm.assessment}
                 onChange={(e) => setSoapForm((f) => ({ ...f, assessment: e.target.value }))}
@@ -1051,7 +1055,7 @@ export function DoctorPortalPage() {
               <label className="text-xs font-medium text-slate-600 dark:text-slate-300">Plan</label>
               <textarea
                 rows={2}
-                className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
+                className="mt-1 w-full rounded-lg border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 bg-white dark:bg-slate-950 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
                 placeholder="Treatment & follow-up plan..."
                 value={soapForm.plan}
                 onChange={(e) => setSoapForm((f) => ({ ...f, plan: e.target.value }))}

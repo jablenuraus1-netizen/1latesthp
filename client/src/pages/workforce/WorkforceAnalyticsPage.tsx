@@ -16,9 +16,10 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { ArrowUpRight, Download, Printer } from 'lucide-react';
+import { CheckCircle2, Download, Printer, ShieldCheck, Users, Wallet } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
-import { Button, Card, Select } from '../../components/ui/Primitives';
+import { Button, Card, CardGridSkeleton, Select } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { downloadCsvFile, fmtCurrency, fmtDateOnly } from '../../lib/utils';
 
 const PIE_COLORS = ['#059669', '#0ea5e9', '#f59e0b', '#e11d48'];
@@ -48,8 +49,8 @@ export function WorkforceAnalyticsPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Workforce Analytics</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Workforce Analytics</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Executive view of headcount distribution, attendance &amp; overtime trends, payroll structure, and compliance readiness.
           </p>
         </div>
@@ -70,52 +71,51 @@ export function WorkforceAnalyticsPage() {
       </div>
 
       {isLoading ? (
-        <Card className="p-8 text-center text-sm text-slate-500">Loading workforce analytics...</Card>
+        <CardGridSkeleton count={4} />
       ) : (
         <>
           {/* KPI Strip with Drill-Down Links */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Link to="/employees" className="group">
-              <Card className="p-4 h-full hover:border-emerald-400 transition">
-                <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-                  <span>Active Headcount</span>
-                  <ArrowUpRight className="h-3.5 w-3.5 opacity-60 group-hover:text-emerald-600" />
-                </div>
-                <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">{kpis.activeHeadcount ?? 0}</p>
-                <p className="text-[11px] text-slate-500 mt-0.5">{kpis.onLeaveCount ?? 0} currently on leave</p>
-              </Card>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <Link to="/employees" className="block h-full">
+              <KpiCard
+                title="Active Headcount"
+                value={kpis.activeHeadcount ?? 0}
+                icon={Users}
+                tone="sky"
+                subtitle={`${kpis.onLeaveCount ?? 0} currently on leave`}
+                trendIcon="none"
+              />
             </Link>
-            <Link to="/attendance" className="group">
-              <Card className="p-4 h-full hover:border-emerald-400 transition">
-                <div className="flex items-center justify-between text-xs font-medium text-emerald-600">
-                  <span>Attendance Rate ({days}d)</span>
-                  <ArrowUpRight className="h-3.5 w-3.5 opacity-60" />
-                </div>
-                <p className="text-2xl font-bold text-emerald-600 mt-1">{kpis.attendanceRate ?? 0}%</p>
-                <p className="text-[11px] text-slate-500 mt-0.5">{kpis.presentMarks ?? 0} present check-ins</p>
-              </Card>
+            <Link to="/attendance" className="block h-full">
+              <KpiCard
+                title={`Attendance Rate (${days}d)`}
+                value={`${kpis.attendanceRate ?? 0}%`}
+                icon={CheckCircle2}
+                tone="lime"
+                subtitle={`${kpis.presentMarks ?? 0} present check-ins`}
+                progress={Number(kpis.attendanceRate ?? 0)}
+                trendIcon="up"
+              />
             </Link>
-            <Link to="/payroll" className="group">
-              <Card className="p-4 h-full hover:border-emerald-400 transition">
-                <div className="flex items-center justify-between text-xs font-medium text-blue-600">
-                  <span>Gross Payroll</span>
-                  <ArrowUpRight className="h-3.5 w-3.5 opacity-60" />
-                </div>
-                <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">{fmtCurrency(kpis.grossPayroll ?? 0)}</p>
-                <p className="text-[11px] text-slate-500 mt-0.5">Net: {fmtCurrency(kpis.netPayroll ?? 0)}</p>
-              </Card>
+            <Link to="/payroll" className="block h-full">
+              <KpiCard
+                title="Gross Payroll"
+                value={fmtCurrency(kpis.grossPayroll ?? 0)}
+                icon={Wallet}
+                tone="butter"
+                subtitle={`Net: ${fmtCurrency(kpis.netPayroll ?? 0)}`}
+                trendIcon="none"
+              />
             </Link>
-            <Link to="/credentialing" className="group">
-              <Card className="p-4 h-full hover:border-emerald-400 transition">
-                <div className="flex items-center justify-between text-xs font-medium text-indigo-600">
-                  <span>Compliance Readiness</span>
-                  <ArrowUpRight className="h-3.5 w-3.5 opacity-60" />
-                </div>
-                <p className="text-2xl font-bold text-indigo-600 mt-1">{kpis.verifiedCredentials ?? 0}</p>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Verified creds · {kpis.completedTrainings ?? 0} trainings done
-                </p>
-              </Card>
+            <Link to="/credentialing" className="block h-full">
+              <KpiCard
+                title="Compliance Readiness"
+                value={kpis.verifiedCredentials ?? 0}
+                icon={ShieldCheck}
+                tone="aqua"
+                subtitle={`Verified creds · ${kpis.completedTrainings ?? 0} trainings done`}
+                trendIcon="none"
+              />
             </Link>
           </div>
 
@@ -124,7 +124,7 @@ export function WorkforceAnalyticsPage() {
             <Card className="p-4">
               <div className="flex items-center justify-between mb-3">
                 <div>
-                  <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Headcount by Department</h2>
+                  <h2 className="text-sm font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Headcount by Department</h2>
                   <p className="text-xs text-slate-500">Active staff distribution across hospital units</p>
                 </div>
                 <Link to="/departments" className="text-xs text-emerald-600 hover:underline">Manage →</Link>
@@ -148,7 +148,7 @@ export function WorkforceAnalyticsPage() {
             <Card className="p-4">
               <div className="flex items-center justify-between mb-3">
                 <div>
-                  <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Payroll Cost Breakdown</h2>
+                  <h2 className="text-sm font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Payroll Cost Breakdown</h2>
                   <p className="text-xs text-slate-500">Base salary, allowances, overtime, and deductions</p>
                 </div>
                 <Link to="/payroll" className="text-xs text-emerald-600 hover:underline">Details →</Link>
@@ -182,7 +182,7 @@ export function WorkforceAnalyticsPage() {
           <Card className="p-4">
             <div className="flex items-center justify-between mb-3">
               <div>
-                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Attendance &amp; Overtime Trend ({days} days)</h2>
+                <h2 className="text-sm font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Attendance &amp; Overtime Trend ({days} days)</h2>
                 <p className="text-xs text-slate-500">Daily present, late, and leave counts overlaid with total overtime hours</p>
               </div>
               <Link to="/attendance" className="text-xs text-emerald-600 hover:underline">Attendance →</Link>

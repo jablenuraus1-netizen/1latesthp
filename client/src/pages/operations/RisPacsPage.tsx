@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Contrast, Download, Eye, Plus, Ruler, Search, ZoomIn, ZoomOut } from 'lucide-react';
+import { CheckCircle2, Contrast, Download, Eye, Images, Layers, Plus, Ruler, ScanLine, Search, ZoomIn, ZoomOut } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch, downloadAuthedFile } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard, buildSeriesFromDates } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 import { fmtDateOnly, fmtEnum, sortByNameAsc } from '../../lib/utils';
@@ -94,8 +95,8 @@ export function RisPacsPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">RIS / PACS Archive</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">RIS / PACS Archive</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Accession-tracked imaging studies, series/image counts, referring &amp; reporting physicians, simulated DICOM viewer, and PDF report export.
           </p>
         </div>
@@ -105,12 +106,60 @@ export function RisPacsPage() {
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="p-4"><p className="text-xs font-medium text-slate-500">Total Studies</p><p className="text-2xl font-bold mt-1">{rows.length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-emerald-600">Reported / Approved</p><p className="text-2xl font-bold text-emerald-600 mt-1">{rows.filter((r) => ['REPORTED', 'APPROVED'].includes(r.status)).length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-blue-600">CT / MRI Studies</p><p className="text-2xl font-bold text-blue-600 mt-1">{rows.filter((r) => ['CT', 'MRI'].includes(r.modality)).length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-indigo-600">Total Images Archived</p><p className="text-2xl font-bold text-indigo-600 mt-1">{rows.reduce((s, r) => s + Number(r.imageCount ?? 0), 0)}</p></Card>
-      </div>
+      {(() => {
+        const reportedCount = rows.filter((r) => ['REPORTED', 'APPROVED'].includes(r.status)).length;
+        const ctMriCount = rows.filter((r) => ['CT', 'MRI'].includes(r.modality)).length;
+        const totalImages = rows.reduce((s, r) => s + Number(r.imageCount ?? 0), 0);
+        const totalSeries = rows.reduce((s, r) => s + Number(r.seriesCount ?? 0), 0);
+        const reportPct = rows.length > 0 ? Math.round((reportedCount / rows.length) * 100) : 0;
+        const pendingCount = rows.length - reportedCount;
+        return (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <KpiCard
+              tone="sky"
+              title="Total Studies"
+              value={rows.length}
+              icon={ScanLine}
+              subtitle={`${totalSeries.toLocaleString()} total series archived`}
+              sparkData={buildSeriesFromDates(rows, (r) => r.studyDate)}
+              trendIcon="activity"
+              loading={isLoading}
+              onClick={() => setModFilter('ALL')}
+            />
+            <KpiCard
+              tone="aqua"
+              title="Reported / Approved"
+              value={reportedCount}
+              icon={CheckCircle2}
+              subtitle={pendingCount > 0 ? `${pendingCount} pending reporting` : 'All studies finalized'}
+              progress={rows.length > 0 ? reportPct : undefined}
+              progressLabel={rows.length > 0 ? `${reportPct}% finalized` : undefined}
+              badge={rows.length > 0 && pendingCount === 0 ? { tone: 'ok', label: 'Complete' } : undefined}
+              trendIcon="up"
+              loading={isLoading}
+            />
+            <KpiCard
+              tone="butter"
+              title="CT / MRI Studies"
+              value={ctMriCount}
+              icon={Layers}
+              subtitle={`Of ${rows.length} total ${rows.length === 1 ? 'study' : 'studies'}`}
+              trendIcon="activity"
+              loading={isLoading}
+              onClick={() => setModFilter(modFilter === 'CT' ? 'ALL' : 'CT')}
+            />
+            <KpiCard
+              tone="lime"
+              title="Images Archived"
+              value={totalImages.toLocaleString()}
+              icon={Images}
+              subtitle={`Avg ${rows.length > 0 ? Math.round(totalImages / rows.length) : 0} images per study`}
+              trendIcon="up"
+              loading={isLoading}
+            />
+          </div>
+        );
+      })()}
 
       {/* Filters */}
       <Card className="p-3 flex flex-wrap gap-2.5">
@@ -131,11 +180,11 @@ export function RisPacsPage() {
       {/* Table */}
       <Card className="overflow-x-auto">
         {isLoading ? (
-          <p className="p-6 text-sm text-slate-500">Loading RIS/PACS archive...</p>
+          <TableSkeleton rows={5} cols={5} />
         ) : (
           <table className="w-full text-sm text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-800/50">
+              <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500 bg-[#F6F3EC]/70 dark:bg-[#141824]/70">
                 <th className="px-3.5 py-2.5">Study Date</th>
                 <th className="px-3.5 py-2.5">Patient</th>
                 <th className="px-3.5 py-2.5">Modality / Study</th>
@@ -146,7 +195,7 @@ export function RisPacsPage() {
             </thead>
             <tbody>
               {filtered.map((r: any) => (
-                <tr key={r.id} className="border-b border-slate-100 dark:border-slate-800/60 align-top">
+                <tr key={r.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60 align-top">
                   <td className="px-3.5 py-3 whitespace-nowrap">
                     <div className="font-medium text-xs text-slate-700 dark:text-slate-300">{fmtDateOnly(r.studyDate)}</div>
                   </td>
@@ -155,7 +204,7 @@ export function RisPacsPage() {
                   </td>
                   <td className="px-3.5 py-3 text-xs space-y-1">
                     <div className="flex items-center gap-1.5">
-                      <Badge tone="blue">{r.modality}</Badge>
+                      <Badge tone="blue">{fmtEnum(r.modality)}</Badge>
                       <Badge tone={STATUS_TONE[r.status] ?? 'neutral'}>{fmtEnum(r.status)}</Badge>
                     </div>
                     <div className="font-semibold text-slate-800 dark:text-slate-200">{r.studyName}</div>
@@ -194,7 +243,7 @@ export function RisPacsPage() {
 
       {/* Simulated DICOM Viewer Modal */}
       {viewer && (
-        <QuickModal title={`DICOM Viewer · ${viewer.studyName} (${viewer.modality})`} onClose={() => setViewer(null)}>
+        <QuickModal title={`DICOM Viewer · ${viewer.studyName} (${fmtEnum(viewer.modality)})`} onClose={() => setViewer(null)}>
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-1.5">
@@ -242,7 +291,7 @@ export function RisPacsPage() {
               </div>
             </div>
 
-            <div className="text-xs bg-slate-50 dark:bg-slate-800/50 rounded-lg p-3 space-y-1">
+            <div className="text-xs bg-[#F6F3EC]/70 dark:bg-[#141824]/70 rounded-lg p-3 space-y-1">
               <div><strong>Key Finding:</strong> {viewer.keyFinding}</div>
               <div className="text-slate-500"><strong>Radiologist:</strong> {viewer.radiologistName} · <strong>Referring:</strong> {viewer.referringMd}</div>
             </div>

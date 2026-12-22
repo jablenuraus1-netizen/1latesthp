@@ -186,7 +186,7 @@ router.post('/:id/discharge', async (req: AuthRequest, res) => {
         items: {
           create: [
             {
-              description: `Inpatient Stay (${days} day(s) @ BDT ${existing.bed.dailyRate}/day)`,
+              description: `Inpatient Stay (${days} ${days === 1 ? 'day' : 'days'} @ BDT ${existing.bed.dailyRate}/day)`,
               category: 'BED',
               quantity: days,
               unitPrice: existing.bed.dailyRate,

@@ -1,9 +1,11 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Calendar, FlaskConical, Pill, Receipt } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { Badge, Card, Skeleton } from '../../components/ui/Primitives';
-import { fmtCurrency, fmtDateOnly, fmtDoctorName, fmtEnum, fmtNumber } from '../../lib/utils';
+import { KpiCard } from '../../components/ui/KpiCard';
+import { fmtCurrency, fmtDateOnly, fmtDoctorName, fmtEnum, fmtNumber, fmtPlural } from '../../lib/utils';
 
 export function PortalPage() {
   const { t } = useLanguage();
@@ -46,9 +48,57 @@ export function PortalPage() {
         </div>
       </Card>
 
+      {(() => {
+        const appts = patient.appointments ?? [];
+        const rxs = patient.prescriptions ?? [];
+        const labs = patient.labOrders ?? [];
+        const invoices = patient.invoices ?? [];
+        const completedAppts = appts.filter((a: any) => a.status === 'COMPLETED').length;
+        const pendingLabs = labs.filter((l: any) => l.status !== 'COMPLETED').length;
+        const totalDue = invoices.reduce((s: number, inv: any) => s + Number(inv.dueAmount ?? (inv.status === 'PAID' ? 0 : inv.totalAmount ?? 0)), 0);
+        return (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <KpiCard
+              title={t('Appointments')}
+              value={fmtNumber(appts.length)}
+              icon={Calendar}
+              tone="sky"
+              subtitle={`${completedAppts} completed`}
+              trendIcon="none"
+            />
+            <KpiCard
+              title={t('Prescriptions')}
+              value={fmtNumber(rxs.length)}
+              icon={Pill}
+              tone="aqua"
+              subtitle={`${fmtPlural(rxs.reduce((n: number, rx: any) => n + (rx.items?.length ?? 0), 0), 'medication', 'medications')}`}
+              trendIcon="none"
+            />
+            <KpiCard
+              title={t('Lab Orders')}
+              value={fmtNumber(labs.length)}
+              icon={FlaskConical}
+              tone="butter"
+              subtitle={pendingLabs > 0 ? `${pendingLabs} pending` : 'All completed'}
+              badge={pendingLabs > 0 ? { tone: 'warning', label: 'Pending' } : { tone: 'ok', label: 'Ready' }}
+              trendIcon="none"
+            />
+            <KpiCard
+              title={t('Billing Balance')}
+              value={fmtCurrency(totalDue)}
+              icon={Receipt}
+              tone="lime"
+              subtitle={`${fmtPlural(invoices.length, 'invoice', 'invoices')}`}
+              badge={totalDue > 0 ? { tone: 'warning', label: 'Due' } : { tone: 'ok', label: 'Paid' }}
+              trendIcon="none"
+            />
+          </div>
+        );
+      })()}
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Card className="p-4 space-y-2">
-          <h2 className="font-semibold text-slate-900 dark:text-slate-100">
+          <h2 className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">
             {t('Appointments')} ({fmtNumber(patient.appointments?.length ?? 0)})
           </h2>
           {(patient.appointments ?? []).map((a: any) => (
@@ -60,7 +110,7 @@ export function PortalPage() {
         </Card>
 
         <Card className="p-4 space-y-2">
-          <h2 className="font-semibold text-slate-900 dark:text-slate-100">
+          <h2 className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">
             {t('Prescriptions')} ({fmtNumber(patient.prescriptions?.length ?? 0)})
           </h2>
           {(patient.prescriptions ?? []).map((rx: any) => (
@@ -72,7 +122,7 @@ export function PortalPage() {
         </Card>
 
         <Card className="p-4 space-y-2">
-          <h2 className="font-semibold text-slate-900 dark:text-slate-100">
+          <h2 className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">
             {t('Lab Orders')} ({fmtNumber(patient.labOrders?.length ?? 0)})
           </h2>
           {(patient.labOrders ?? []).map((l: any) => (
@@ -84,7 +134,7 @@ export function PortalPage() {
         </Card>
 
         <Card className="p-4 space-y-2">
-          <h2 className="font-semibold text-slate-900 dark:text-slate-100">
+          <h2 className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">
             {t('Invoices')} ({fmtNumber(patient.invoices?.length ?? 0)})
           </h2>
           {(patient.invoices ?? []).map((inv: any) => (

@@ -104,6 +104,88 @@ export function Skeleton({ className }: { className?: string }) {
   return <div className={cn('animate-pulse rounded-xl bg-[#232A3F]/10 dark:bg-[#EEF0F6]/10', className)} />;
 }
 
+export function TableSkeleton({
+  rows = 5,
+  cols = 5,
+  className,
+}: {
+  rows?: number;
+  cols?: number;
+  className?: string;
+}) {
+  return (
+    <div className={cn('p-4 space-y-3', className)} aria-busy="true" aria-label="Loading records">
+      <div className="grid gap-3 pb-2 border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+        {Array.from({ length: cols }).map((_, c) => (
+          <Skeleton key={`h-${c}`} className="h-3.5 w-3/4 rounded-md" />
+        ))}
+      </div>
+      {Array.from({ length: rows }).map((_, r) => (
+        <div
+          key={`r-${r}`}
+          className="grid gap-3 items-center py-1.5"
+          style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+        >
+          {Array.from({ length: cols }).map((__, c) => (
+            <Skeleton
+              key={`c-${r}-${c}`}
+              className={cn(
+                'h-4 rounded-md',
+                c === 0 ? 'w-11/12' : c === cols - 1 ? 'w-16 ml-auto rounded-full' : 'w-4/5',
+              )}
+            />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function ListSkeleton({ rows = 4, className }: { rows?: number; className?: string }) {
+  return (
+    <div className={cn('p-4 space-y-3', className)} aria-busy="true" aria-label="Loading items">
+      {Array.from({ length: rows }).map((_, i) => (
+        <div
+          key={`l-${i}`}
+          className="flex items-center gap-3 rounded-2xl border border-[#232A3F]/8 dark:border-[#EEF0F6]/8 p-3"
+        >
+          <Skeleton className="h-9 w-9 rounded-full shrink-0" />
+          <div className="flex-1 min-w-0 space-y-2">
+            <Skeleton className="h-3.5 w-2/5 rounded-md" />
+            <Skeleton className="h-3 w-3/4 rounded-md" />
+          </div>
+          <Skeleton className="h-6 w-16 rounded-full shrink-0" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function CardGridSkeleton({ count = 4, className }: { count?: number; className?: string }) {
+  return (
+    <div
+      className={cn('grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5', className)}
+      aria-busy="true"
+      aria-label="Loading cards"
+    >
+      {Array.from({ length: count }).map((_, i) => (
+        <div
+          key={`g-${i}`}
+          className="rounded-[20px] border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 bg-[#FFFFFF] dark:bg-[#1D2334] p-4 space-y-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <Skeleton className="h-4 w-1/2 rounded-md" />
+            <Skeleton className="h-8 w-8 rounded-full shrink-0" />
+          </div>
+          <Skeleton className="h-7 w-1/3 rounded-md" />
+          <Skeleton className="h-2.5 w-full rounded-full" />
+          <Skeleton className="h-3 w-2/3 rounded-md" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean }> {
   state = { hasError: false };
   static getDerivedStateFromError() { return { hasError: true }; }

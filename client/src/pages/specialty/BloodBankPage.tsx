@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Droplet, Plus, Thermometer } from 'lucide-react';
+import { AlertTriangle, Droplet, Plus, ShieldCheck, Thermometer, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 import { fmtDateOnly, fmtDateTime, fmtEnum, fmtPlural, sortByNameAsc } from '../../lib/utils';
@@ -106,8 +107,8 @@ export function BloodBankPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Blood Bank &amp; Transfusion</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Blood Bank &amp; Transfusion</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Blood group inventory, TTI-screened donor registry, crossmatch logs, transfusion requests, and cold-chain logs.
           </p>
         </div>
@@ -121,6 +122,51 @@ export function BloodBankPage() {
         </div>
       </div>
 
+      {/* Blood Bank Summary KPIs */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          title="Available Units"
+          value={units.filter((u) => u.status === 'AVAILABLE').length}
+          icon={Droplet}
+          tone="sky"
+          loading={isLoading}
+          subtitle={`${units.length} total units tracked`}
+          trendIcon="none"
+          onClick={() => setTab('units')}
+        />
+        <KpiCard
+          title="Expiring ≤ 14 Days"
+          value={expiringSoon}
+          icon={AlertTriangle}
+          tone="butter"
+          loading={isLoading}
+          subtitle="Prioritize FIFO issue"
+          badge={expiringSoon > 0 ? { tone: 'warning', label: 'FIFO Alert' } : { tone: 'ok', label: 'Fresh' }}
+          trendIcon="none"
+          onClick={() => setTab('units')}
+        />
+        <KpiCard
+          title="Crossmatches"
+          value={crossmatches.length}
+          icon={ShieldCheck}
+          tone="aqua"
+          loading={isLoading}
+          subtitle={`${fmtPlural(requests.length, 'request', 'requests')} logged`}
+          trendIcon="none"
+          onClick={() => setTab('crossmatch')}
+        />
+        <KpiCard
+          title="TTI-Screened Donors"
+          value={donors.length}
+          icon={Users}
+          tone="lime"
+          loading={isLoading}
+          subtitle={`${donors.filter((d) => d.ttiStatus === 'NEGATIVE').length} cleared · ${coldChain.length} temp logs`}
+          trendIcon="none"
+          onClick={() => setTab('donors')}
+        />
+      </div>
+
       {/* Blood Group Inventory KPIs */}
       <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
         {BLOOD_GROUPS.map((g) => {
@@ -128,7 +174,7 @@ export function BloodBankPage() {
           return (
             <Card key={g} className="p-3 text-center">
               <div className="text-xs font-bold text-rose-600">{g}</div>
-              <div className={`text-xl font-bold mt-0.5 ${count === 0 ? 'text-slate-400' : 'text-slate-900 dark:text-slate-100'}`}>{count}</div>
+              <div className={`text-xl font-bold mt-0.5 ${count === 0 ? 'text-slate-400' : 'text-[#232A3F] dark:text-[#EEF0F6]'}`}>{count}</div>
               <div className="text-[10px] text-slate-500">{count === 1 ? 'unit' : 'units'}</div>
             </Card>
           );
@@ -151,19 +197,19 @@ export function BloodBankPage() {
           ['requests', `Requests (${requests.length})`],
           ['coldchain', `Cold-Chain Log (${coldChain.length})`],
         ] as const).map(([key, label]) => (
-          <button key={key} type="button" onClick={() => setTab(key)} className={`px-3 py-1.5 rounded-md text-xs font-medium transition ${tab === key ? 'bg-emerald-600 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100'}`}>
+          <button key={key} type="button" onClick={() => setTab(key)} className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${tab === key ? 'bg-[#7FD1C3] text-[#232A3F]' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100'}`}>
             {label}
           </button>
         ))}
       </Card>
 
       {isLoading ? (
-        <Card className="p-6 text-sm text-slate-500">Loading blood bank...</Card>
+        <Card className="overflow-hidden"><TableSkeleton rows={5} cols={5} /></Card>
       ) : tab === 'units' ? (
         <Card className="overflow-x-auto">
           <table className="w-full text-sm text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-800/50">
+              <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500 bg-[#F6F3EC]/70 dark:bg-[#141824]/70">
                 <th className="px-3.5 py-2.5">Bag Code</th>
                 <th className="px-3.5 py-2.5">Group</th>
                 <th className="px-3.5 py-2.5">Component</th>
@@ -174,7 +220,7 @@ export function BloodBankPage() {
             </thead>
             <tbody>
               {units.map((u: any) => (
-                <tr key={u.id} className="border-b border-slate-100 dark:border-slate-800/60">
+                <tr key={u.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60">
                   <td className="px-3.5 py-2.5 font-mono font-medium">{u.bagCode}</td>
                   <td className="px-3.5 py-2.5"><Badge tone="rose">{u.bloodGroup}</Badge></td>
                   <td className="px-3.5 py-2.5"><Badge tone="blue">{u.component}</Badge></td>
@@ -194,7 +240,7 @@ export function BloodBankPage() {
         <Card className="overflow-x-auto">
           <table className="w-full text-sm text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-800/50">
+              <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500 bg-[#F6F3EC]/70 dark:bg-[#141824]/70">
                 <th className="px-3.5 py-2.5">Patient</th>
                 <th className="px-3.5 py-2.5">Blood Bag</th>
                 <th className="px-3.5 py-2.5">Method</th>
@@ -206,7 +252,7 @@ export function BloodBankPage() {
             </thead>
             <tbody>
               {crossmatches.map((c: any) => (
-                <tr key={c.id} className="border-b border-slate-100 dark:border-slate-800/60">
+                <tr key={c.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60">
                   <td className="px-3.5 py-2.5"><div className="font-medium">{c.patientName}</div></td>
                   <td className="px-3.5 py-2.5"><span className="font-mono text-xs">{c.bagCode}</span> <Badge tone="rose" className="ml-1">{c.bloodGroup}</Badge></td>
                   <td className="px-3.5 py-2.5 text-xs">{c.method}</td>
@@ -229,7 +275,7 @@ export function BloodBankPage() {
         <Card className="overflow-x-auto">
           <table className="w-full text-sm text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-800/50">
+              <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500 bg-[#F6F3EC]/70 dark:bg-[#141824]/70">
                 <th className="px-3.5 py-2.5">Donor Name</th>
                 <th className="px-3.5 py-2.5">Blood Group</th>
                 <th className="px-3.5 py-2.5">Phone</th>
@@ -240,7 +286,7 @@ export function BloodBankPage() {
             </thead>
             <tbody>
               {donors.map((d: any) => (
-                <tr key={d.id} className="border-b border-slate-100 dark:border-slate-800/60">
+                <tr key={d.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60">
                   <td className="px-3.5 py-2.5 font-medium">{d.fullName}</td>
                   <td className="px-3.5 py-2.5"><Badge tone="rose">{d.bloodGroup}</Badge></td>
                   <td className="px-3.5 py-2.5 text-xs font-mono">{d.phone}</td>

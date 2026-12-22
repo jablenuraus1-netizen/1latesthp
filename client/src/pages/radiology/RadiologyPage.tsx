@@ -1,31 +1,49 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2, Clock, Eye, FileDown, Plus, Scan, Search, Zap } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Eye,
+  FileDown,
+  FileEdit,
+  Plus,
+  Scan,
+  Zap,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Input, Select } from '../../components/ui/Primitives';
+import { KpiCard, buildSeriesFromDates } from '../../components/ui/KpiCard';
+import { MasterColumn, MasterRowAction, MasterTable } from '../../components/ui/MasterTable';
 import { QuickModal, downloadAuthFile } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
-import { fmtCurrency, fmtDateTime, fmtDoctorName, fmtEnum } from '../../lib/utils';
+import { fmtCurrency, fmtDateTime, fmtDoctorName, fmtEnum, fmtPlural } from '../../lib/utils';
 
 export function RadiologyPage() {
   const qc = useQueryClient();
-  const [search, setSearch] = useState('');
-  const [modalityFilter, setModalityFilter] = useState('');
-  const [priorityFilter, setPriorityFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [viewerOrder, setViewerOrder] = useState<any | null>(null);
   const [reportOrder, setReportOrder] = useState<any | null>(null);
   const [reportText, setReportText] = useState('');
   const [radiologist, setRadiologist] = useState('');
-  const [form, setForm] = useState({ patientId: '', modality: 'XRAY', studyName: '', price: '650', priority: 'ROUTINE', orderingDoctor: '' });
+  const [form, setForm] = useState({
+    patientId: '',
+    modality: 'XRAY',
+    studyName: '',
+    price: '650',
+    priority: 'ROUTINE',
+    orderingDoctor: '',
+  });
 
-  const { data: orders = [], isLoading } = useQuery<any[]>({ queryKey: ['radiology'], queryFn: () => apiFetch('/radiology') });
+  const { data: orders = [], isLoading, isError, error, refetch } = useQuery<any[]>({
+    queryKey: ['radiology'],
+    queryFn: () => apiFetch('/radiology'),
+  });
   const { data: patients = [] } = useQuery<any[]>({
     queryKey: ['patients-min'],
     queryFn: async () => {
-      const r = await apiFetch<any>('/patients?limit=150');
+      const r = await apiFetch<any>('/patients?limit=500');
       return Array.isArray(r) ? r : r?.items ?? [];
     },
   });
@@ -36,24 +54,40 @@ export function RadiologyPage() {
       return Array.isArray(r) ? r : r?.items ?? [];
     },
   });
+
   const doctors = useMemo(
-    () => employees.filter((e: any) => /doctor|physician|consultant|surgeon|cardiolog|neurolog|pediatr|gynec|radiolog|intern|md/i.test(`${e.designation ?? ''} ${e.department?.name ?? ''}`)),
+    () =>
+      employees.filter((e: any) =>
+        /doctor|physician|consultant|surgeon|cardiolog|neurolog|pediatr|gynec|radiolog|intern|md/i.test(
+          `${e.designation ?? ''} ${e.department?.name ?? ''}`,
+        ),
+      ),
     [employees],
   );
   const patientOptions = useMemo(
-    () => patients.map((p: any) => ({ value: p.id, label: `${p.firstName} ${p.lastName}`, sublabel: [fmtEnum(p.gender), p.phone].filter(Boolean).join(' · ') })),
+    () =>
+      patients.map((p: any) => ({
+        value: p.id,
+        label: `${p.firstName} ${p.lastName}`,
+        sublabel: [fmtEnum(p.gender), p.phone].filter(Boolean).join(' · '),
+      })),
     [patients],
   );
   const doctorNameOptions = useMemo(
-    () => (doctors.length > 0 ? doctors : employees).map((d: any) => {
-      const name = fmtDoctorName(d);
-      return { value: name, label: name, sublabel: d.specialization ?? d.designation ?? undefined };
-    }),
+    () =>
+      (doctors.length > 0 ? doctors : employees).map((d: any) => {
+        const name = fmtDoctorName(d);
+        return { value: name, label: name, sublabel: d.specialization ?? d.designation ?? undefined };
+      }),
     [doctors, employees],
   );
 
   const selectedPatient = useMemo(() => patients.find((p: any) => p.id === form.patientId), [patients, form.patientId]);
-  const isMaleMammo = Boolean(selectedPatient && String(selectedPatient.gender).toUpperCase() === 'MALE' && form.modality.toUpperCase().includes('MAMMO'));
+  const isMaleMammo = Boolean(
+    selectedPatient &&
+      String(selectedPatient.gender).toUpperCase() === 'MALE' &&
+      form.modality.toUpperCase().includes('MAMMO'),
+  );
 
   const createMut = useMutation({
     mutationFn: () =>
@@ -88,158 +122,291 @@ export function RadiologyPage() {
 
   const kpis = useMemo(() => {
     const total = orders.length;
-    const ordered = orders.filter((o) => o.status !== 'REPORTED').length;
+    const pendingOrders = orders.filter((o) => o.status !== 'REPORTED');
+    const ordered = pendingOrders.length;
+    const inProgress = pendingOrders.filter((o) => o.status === 'IN_PROGRESS').length;
+    const queued = ordered - inProgress;
     const reported = orders.filter((o) => o.status === 'REPORTED').length;
-    const urgent = orders.filter((o) => o.priority === 'STAT' || o.priority === 'URGENT').length;
-    return { total, ordered, reported, urgent };
+    const statCount = orders.filter((o) => o.priority === 'STAT').length;
+    const urgentCount = orders.filter((o) => o.priority === 'URGENT').length;
+    const urgent = statCount + urgentCount;
+    const urgentPending = pendingOrders.filter((o) => o.priority === 'STAT' || o.priority === 'URGENT').length;
+    const totalFees = orders.reduce((s, o) => s + Number(o.price ?? 0), 0);
+    const modalities = new Set(orders.map((o) => o.modality).filter(Boolean)).size;
+    const reportedPct = total > 0 ? Math.round((reported / total) * 100) : 0;
+    const orderSpark = buildSeriesFromDates(orders, (o) => o.createdAt);
+    const pendingSpark = buildSeriesFromDates(pendingOrders, (o) => o.createdAt);
+    return {
+      total,
+      ordered,
+      inProgress,
+      queued,
+      reported,
+      statCount,
+      urgentCount,
+      urgent,
+      urgentPending,
+      totalFees,
+      modalities,
+      reportedPct,
+      orderSpark,
+      pendingSpark,
+    };
   }, [orders]);
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return orders.filter((o) => {
-      if (modalityFilter && o.modality !== modalityFilter) return false;
-      if (priorityFilter && o.priority !== priorityFilter) return false;
-      if (statusFilter && o.status !== statusFilter) return false;
-      if (!q) return true;
-      const hay = [o.orderCode, o.modality, o.studyName, o.radiologist, o.orderingDoctor, o.patient?.firstName, o.patient?.lastName, o.patient?.patientCode]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-      return hay.includes(q);
-    });
-  }, [orders, search, modalityFilter, priorityFilter, statusFilter]);
 
   const statusTone = (s: string) => (s === 'REPORTED' ? 'emerald' : s === 'IN_PROGRESS' ? 'indigo' : 'blue');
   const priorityTone = (p: string) => (p === 'STAT' ? 'rose' : p === 'URGENT' ? 'orange' : 'neutral');
 
+  const columns: MasterColumn<any>[] = useMemo(
+    () => [
+      {
+        id: 'createdAt',
+        label: 'Requested',
+        accessor: (r) => r.createdAt,
+        sortValue: (r) => new Date(r.createdAt).getTime(),
+        sortable: true,
+        filterType: 'dateRange',
+        width: 155,
+        render: (r) => <span className="text-xs whitespace-nowrap">{fmtDateTime(r.createdAt)}</span>,
+      },
+      {
+        id: 'patient',
+        label: 'Patient',
+        mobilePrimary: true,
+        accessor: (r) => (r.patient ? `${r.patient.firstName} ${r.patient.lastName}` : '—'),
+        sortable: true,
+        filterType: 'text',
+        minWidth: 160,
+        render: (r) => (
+          <div>
+            <p className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">
+              {r.patient ? `${r.patient.firstName} ${r.patient.lastName}` : '—'}
+            </p>
+            <p className="text-[11px] opacity-60">{fmtEnum(r.patient?.gender)}</p>
+          </div>
+        ),
+      },
+      {
+        id: 'modality',
+        label: 'Modality',
+        accessor: (r) => fmtEnum(r.modality),
+        sortable: true,
+        filterType: 'select',
+        filterOptions: [
+          { value: 'CT', label: 'CT' },
+          { value: 'Mammography', label: 'Mammography' },
+          { value: 'MRI', label: 'MRI' },
+          { value: 'Ultrasound', label: 'Ultrasound' },
+          { value: 'X-Ray', label: 'X-Ray' },
+        ],
+        width: 125,
+        render: (r) => <Badge tone="indigo">{fmtEnum(r.modality)}</Badge>,
+      },
+      {
+        id: 'studyName',
+        label: 'Study & Fee',
+        mobileSecondary: true,
+        accessor: (r) => r.studyName,
+        sortable: true,
+        filterType: 'text',
+        minWidth: 205,
+        render: (r) => (
+          <div>
+            <p className="font-medium leading-snug">{r.studyName}</p>
+            <p className="text-[11px] font-mono opacity-60">{fmtCurrency(Number(r.price ?? 0))}</p>
+          </div>
+        ),
+      },
+      {
+        id: 'doctors',
+        label: 'Ordering / Radiologist',
+        accessor: (r) => `${r.orderingDoctor ?? '—'} / ${r.radiologist ?? 'Pending'}`,
+        minWidth: 185,
+        render: (r) => (
+          <div className="text-xs">
+            <div><span className="opacity-55">Order:</span> {r.orderingDoctor ?? '—'}</div>
+            <div><span className="opacity-55">Rad:</span> {r.radiologist ?? 'Pending'}</div>
+          </div>
+        ),
+      },
+      {
+        id: 'priority',
+        label: 'Priority',
+        accessor: (r) => fmtEnum(r.priority),
+        sortable: true,
+        filterType: 'select',
+        filterOptions: [
+          { value: 'Routine', label: 'Routine' },
+          { value: 'Urgent', label: 'Urgent' },
+          { value: 'Stat', label: 'STAT' },
+        ],
+        width: 100,
+        render: (r) => <Badge tone={priorityTone(r.priority)}>{fmtEnum(r.priority)}</Badge>,
+      },
+      {
+        id: 'status',
+        label: 'Status',
+        accessor: (r) => fmtEnum(r.status),
+        sortable: true,
+        filterType: 'select',
+        filterOptions: [
+          { value: 'Ordered', label: 'Ordered' },
+          { value: 'Reported', label: 'Reported' },
+        ],
+        width: 115,
+        render: (r) => <Badge tone={statusTone(r.status)}>{fmtEnum(r.status)}</Badge>,
+      },
+    ],
+    [],
+  );
+
+  const rowActions: MasterRowAction<any>[] = useMemo(
+    () => [
+      {
+        id: 'view',
+        label: 'View',
+        icon: <Eye className="h-3.5 w-3.5" />,
+        onClick: (r) => setViewerOrder(r),
+      },
+      {
+        id: 'report',
+        label: 'Report',
+        variant: 'primary',
+        icon: <FileEdit className="h-3.5 w-3.5" />,
+        onClick: (r) => {
+          setReportOrder(r);
+          setReportText(r.reportText ?? '');
+          setRadiologist(r.radiologist ?? '');
+        },
+      },
+      {
+        id: 'pdf',
+        label: 'PDF',
+        icon: <FileDown className="h-3.5 w-3.5" />,
+        onClick: (r) => downloadAuthFile(`/api/radiology/${r.id}/pdf`, `rad-${r.orderCode}.pdf`),
+      },
+    ],
+    [],
+  );
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Radiology (RIS)</h1>
-          <p className="text-sm text-slate-500">Imaging orders, clinical gender validation, report viewer, and PDF export.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-[#232A3F] dark:text-[#EEF0F6]">Radiology (RIS)</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65 mt-0.5">
+            Imaging orders, clinical gender validation, report viewer, and PDF export.
+          </p>
         </div>
         <Button onClick={() => setCreateOpen(true)}>
           <Plus className="h-4 w-4" /> New Imaging Order
         </Button>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Card className="p-4 flex items-center gap-3">
-          <Scan className="h-5 w-5 text-emerald-600" />
-          <div><p className="text-xs text-slate-500">Total Studies</p><p className="text-xl font-bold">{kpis.total}</p></div>
-        </Card>
-        <Card className="p-4 flex items-center gap-3">
-          <Clock className="h-5 w-5 text-blue-600" />
-          <div><p className="text-xs text-slate-500">Ordered / Pending</p><p className="text-xl font-bold">{kpis.ordered}</p></div>
-        </Card>
-        <Card className="p-4 flex items-center gap-3">
-          <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-          <div><p className="text-xs text-slate-500">Reported</p><p className="text-xl font-bold">{kpis.reported}</p></div>
-        </Card>
-        <Card className="p-4 flex items-center gap-3">
-          <Zap className="h-5 w-5 text-orange-600" />
-          <div><p className="text-xs text-slate-500">STAT / Urgent</p><p className="text-xl font-bold text-orange-600">{kpis.urgent}</p></div>
-        </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          tone="sky"
+          title="Total Studies"
+          value={kpis.total}
+          icon={Scan}
+          meta={`Billed ${fmtCurrency(kpis.totalFees)}`}
+          sparkData={kpis.orderSpark}
+          subtitle={fmtPlural(kpis.modalities, 'active modality', 'active modalities')}
+          loading={isLoading}
+        />
+        <KpiCard
+          tone="butter"
+          title="Ordered / Pending"
+          value={kpis.ordered}
+          icon={Clock}
+          sparkData={kpis.pendingSpark}
+          subtitle={`${kpis.inProgress} in progress · ${kpis.queued} ordered`}
+          badge={
+            kpis.urgentPending > 0
+              ? { tone: 'critical', label: `${kpis.urgentPending} Urgent` }
+              : kpis.ordered > 0
+                ? { tone: 'warning', label: 'Awaiting Report' }
+                : { tone: 'ok', label: 'All Reported' }
+          }
+          trendIcon="activity"
+          loading={isLoading}
+        />
+        <KpiCard
+          tone="aqua"
+          title="Reported"
+          value={kpis.reported}
+          icon={CheckCircle2}
+          progress={kpis.reportedPct}
+          progressLabel={`${kpis.reportedPct}% reported`}
+          subtitle={fmtPlural(kpis.reported, 'finalized report', 'finalized reports')}
+          loading={isLoading}
+        />
+        <KpiCard
+          tone="lime"
+          title="STAT / Urgent"
+          value={kpis.urgent}
+          icon={Zap}
+          subtitle={`${kpis.statCount} STAT · ${kpis.urgentCount} Urgent`}
+          badge={
+            kpis.urgentPending > 0
+              ? { tone: 'critical', label: 'Priority Queue' }
+              : { tone: 'ok', label: 'On Track' }
+          }
+          trendIcon="activity"
+          loading={isLoading}
+        />
       </div>
 
-      <Card className="p-4 space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[200px] max-w-sm">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
-            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search order ID, patient, study, doctor..." className="pl-8" />
+      <MasterTable
+        tableId="radiology"
+        data={orders}
+        columns={columns}
+        loading={isLoading}
+        error={isError ? (error as any)?.message || 'Failed to load radiology orders' : null}
+        onRetry={() => refetch()}
+        searchPlaceholder="Search order ID, patient, modality, study, doctor..."
+        searchFields={(r) =>
+          [r.orderCode, r.modality, fmtEnum(r.modality), r.studyName, r.radiologist, r.orderingDoctor, r.patient?.firstName, r.patient?.lastName, r.patient?.patientCode]
+            .filter(Boolean)
+            .join(' ')
+        }
+        rowActions={rowActions}
+        initialSort={[{ id: 'createdAt', dir: 'desc' }]}
+        itemLabel={['imaging order', 'imaging orders']}
+        exportFilename="evercare-radiology"
+        drawerTitle={(r) => `${fmtEnum(r.modality)} — ${r.orderCode}`}
+        renderDrawer={(r, close) => (
+          <div className="space-y-4 text-xs">
+            <div className="flex items-center gap-2">
+              <Badge tone="indigo">{fmtEnum(r.modality)}</Badge>
+              <Badge tone={priorityTone(r.priority)}>{fmtEnum(r.priority)}</Badge>
+              <Badge tone={statusTone(r.status)}>{fmtEnum(r.status)}</Badge>
+            </div>
+            <div className="rounded-[16px] bg-[#F6F3EC] dark:bg-[#141824] p-4 space-y-2">
+              <div className="flex justify-between"><span className="opacity-60">Patient</span><span className="font-semibold">{r.patient ? `${r.patient.firstName} ${r.patient.lastName}` : '—'}</span></div>
+              <div className="flex justify-between"><span className="opacity-60">Study</span><span className="font-semibold text-right">{r.studyName}</span></div>
+              <div className="flex justify-between"><span className="opacity-60">Fee</span><span className="font-mono">{fmtCurrency(Number(r.price ?? 0))}</span></div>
+              <div className="flex justify-between"><span className="opacity-60">Ordering</span><span>{r.orderingDoctor ?? '—'}</span></div>
+              <div className="flex justify-between"><span className="opacity-60">Radiologist</span><span>{r.radiologist ?? 'Pending'}</span></div>
+            </div>
+            <div className="rounded-[14px] border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 p-3">
+              <p className="text-[10px] font-semibold uppercase opacity-55 mb-1">Findings &amp; Impression</p>
+              <p className="whitespace-pre-wrap">{r.reportText || 'Report has not been finalized yet.'}</p>
+            </div>
+            <div className="flex flex-wrap gap-2 pt-2 border-t border-[#232A3F]/10 dark:border-[#EEF0F6]/10">
+              <Button type="button" onClick={() => { close(); setReportOrder(r); setReportText(r.reportText ?? ''); setRadiologist(r.radiologist ?? ''); }}>
+                <FileEdit className="h-3.5 w-3.5" /> {r.status === 'REPORTED' ? 'Edit Report' : 'Write Report'}
+              </Button>
+              <Button type="button" variant="secondary" onClick={() => { close(); setViewerOrder(r); }}>
+                <Eye className="h-3.5 w-3.5" /> Viewer
+              </Button>
+              <Button type="button" variant="secondary" onClick={() => downloadAuthFile(`/api/radiology/${r.id}/pdf`, `rad-${r.orderCode}.pdf`)}>
+                <FileDown className="h-3.5 w-3.5" /> PDF
+              </Button>
+            </div>
           </div>
-          <Select value={modalityFilter} onChange={(e) => setModalityFilter(e.target.value)} className="w-36">
-            <option value="">All Modalities</option>
-            <option value="CT">CT</option>
-            <option value="MAMMOGRAPHY">Mammography</option>
-            <option value="MRI">MRI</option>
-            <option value="ULTRASOUND">Ultrasound</option>
-            <option value="XRAY">X-Ray</option>
-          </Select>
-          <Select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} className="w-36">
-            <option value="">All Priorities</option>
-            <option value="ROUTINE">Routine</option>
-            <option value="STAT">STAT</option>
-            <option value="URGENT">Urgent</option>
-          </Select>
-          <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-36">
-            <option value="">All Statuses</option>
-            <option value="ORDERED">Ordered</option>
-            <option value="REPORTED">Reported</option>
-          </Select>
-        </div>
-
-        <div className="overflow-x-auto">
-          {isLoading ? (
-            <p className="text-sm text-slate-500 py-6 text-center">Loading radiology orders...</p>
-          ) : (
-            <table className="w-full text-sm text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-900">
-                  <th className="px-3 py-2.5">Requested Date</th>
-                  <th className="px-3 py-2.5">Patient</th>
-                  <th className="px-3 py-2.5">Modality / Study</th>
-                  <th className="px-3 py-2.5">Ordering / Radiologist</th>
-                  <th className="px-3 py-2.5">Priority</th>
-                  <th className="px-3 py-2.5">Status</th>
-                  <th className="px-3 py-2.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((r: any) => (
-                  <tr key={r.id} className="border-b border-slate-100 dark:border-slate-800/70 hover:bg-slate-50/70 dark:hover:bg-slate-900/50">
-                    <td className="px-3 py-2.5 whitespace-nowrap">
-                      <div className="text-xs text-slate-600 dark:text-slate-300">{fmtDateTime(r.createdAt)}</div>
-                    </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">
-                      <div className="font-medium">{r.patient ? `${r.patient.firstName} ${r.patient.lastName}` : '—'}</div>
-                      <div className="text-xs text-slate-500">{fmtEnum(r.patient?.gender)}</div>
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge tone="indigo">{fmtEnum(r.modality)}</Badge>
-                        <span className="font-medium leading-snug">{r.studyName}</span>
-                      </div>
-                      <div className="text-xs text-slate-500 mt-0.5">{fmtCurrency(Number(r.price ?? 0))}</div>
-                    </td>
-                    <td className="px-3 py-2.5 text-xs">
-                      <div><span className="text-slate-500">Order:</span> {r.orderingDoctor ?? '—'}</div>
-                      <div><span className="text-slate-500">Rad:</span> {r.radiologist ?? 'Pending'}</div>
-                    </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap"><Badge tone={priorityTone(r.priority)}>{fmtEnum(r.priority)}</Badge></td>
-                    <td className="px-3 py-2.5 whitespace-nowrap"><Badge tone={statusTone(r.status)}>{fmtEnum(r.status)}</Badge></td>
-                    <td className="px-3 py-2.5 whitespace-nowrap text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        <Button variant="secondary" className="py-1 px-2 text-xs" onClick={() => setViewerOrder(r)}>
-                          <Eye className="h-3.5 w-3.5" /> View
-                        </Button>
-                        <Button
-                          variant={r.status === 'REPORTED' ? 'secondary' : 'primary'}
-                          className="py-1 px-2.5 text-xs"
-                          onClick={() => {
-                            setReportOrder(r);
-                            setReportText(r.reportText ?? '');
-                            setRadiologist(r.radiologist ?? '');
-                          }}
-                        >
-                          {r.status === 'REPORTED' ? 'Edit Report' : 'Write Report'}
-                        </Button>
-                        <Button variant="secondary" className="py-1 px-2 text-xs" onClick={() => downloadAuthFile(`/api/radiology/${r.id}/pdf`, `rad-${r.orderCode}.pdf`)}>
-                          <FileDown className="h-3.5 w-3.5" /> PDF
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-                {filtered.length === 0 && (
-                  <tr><td colSpan={7} className="px-3 py-8 text-center text-sm text-slate-400">No radiology orders found.</td></tr>
-                )}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </Card>
+        )}
+      />
 
       {createOpen && (
         <QuickModal title="New Radiology / Imaging Order" onClose={() => setCreateOpen(false)}>
@@ -247,12 +414,15 @@ export function RadiologyPage() {
             className="space-y-3"
             onSubmit={(e) => {
               e.preventDefault();
-              if (isMaleMammo) { toast.error('Mammography cannot be ordered for a male patient.'); return; }
+              if (isMaleMammo) {
+                toast.error('Mammography cannot be ordered for a male patient.');
+                return;
+              }
               createMut.mutate();
             }}
           >
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Patient *</label>
+              <label className="block text-xs font-medium opacity-75 mb-1">Patient *</label>
               <SearchableSelect
                 required
                 value={form.patientId}
@@ -264,7 +434,7 @@ export function RadiologyPage() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Modality *</label>
+                <label className="block text-xs font-medium opacity-75 mb-1">Modality *</label>
                 <Select value={form.modality} onChange={(e) => setForm({ ...form, modality: e.target.value })}>
                   <option value="CT">CT Scan</option>
                   <option value="MAMMOGRAPHY">Mammography</option>
@@ -274,7 +444,7 @@ export function RadiologyPage() {
                 </Select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Priority</label>
+                <label className="block text-xs font-medium opacity-75 mb-1">Priority</label>
                 <Select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
                   <option value="ROUTINE">Routine</option>
                   <option value="STAT">STAT</option>
@@ -289,12 +459,17 @@ export function RadiologyPage() {
               </div>
             )}
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Study Description *</label>
-              <Input required placeholder="e.g. Chest X-Ray PA View" value={form.studyName} onChange={(e) => setForm({ ...form, studyName: e.target.value })} />
+              <label className="block text-xs font-medium opacity-75 mb-1">Study Description *</label>
+              <Input
+                required
+                placeholder="e.g. Chest X-Ray PA View"
+                value={form.studyName}
+                onChange={(e) => setForm({ ...form, studyName: e.target.value })}
+              />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Ordering Physician</label>
+                <label className="block text-xs font-medium opacity-75 mb-1">Ordering Physician</label>
                 <SearchableSelect
                   value={form.orderingDoctor}
                   onChange={(v) => setForm({ ...form, orderingDoctor: v })}
@@ -304,7 +479,7 @@ export function RadiologyPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Fee (৳)</label>
+                <label className="block text-xs font-medium opacity-75 mb-1">Fee (৳)</label>
                 <Input type="number" min={0} step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} />
               </div>
             </div>
@@ -319,33 +494,33 @@ export function RadiologyPage() {
       {viewerOrder && (
         <QuickModal title={`Imaging Viewer — ${viewerOrder.orderCode}`} size="lg" onClose={() => setViewerOrder(null)}>
           <div className="space-y-4">
-            <div className="rounded-xl bg-slate-900 text-slate-200 p-6 flex flex-col items-center justify-center min-h-[180px] border border-slate-700">
-              <Scan className="h-12 w-12 text-emerald-400 mb-2" />
-              <p className="font-semibold text-sm">{viewerOrder.modality} — {viewerOrder.studyName}</p>
-              <p className="text-xs text-slate-400 mt-1">
+            <div className="rounded-[18px] bg-[#232A3F] text-[#EEF0F6] p-6 flex flex-col items-center justify-center min-h-[180px]">
+              <Scan className="h-12 w-12 text-[#7FD1C3] mb-2" />
+              <p className="font-semibold text-sm">{fmtEnum(viewerOrder.modality)} — {viewerOrder.studyName}</p>
+              <p className="text-xs opacity-65 mt-1">
                 {viewerOrder.studies?.length ? `${viewerOrder.studies.length} DICOM series archived` : 'Diagnostic study preview placeholder'}
               </p>
             </div>
             <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="rounded-lg bg-slate-50 dark:bg-slate-900 p-3">
-                <p className="text-slate-500">Patient</p>
+              <div className="rounded-xl bg-[#F6F3EC] dark:bg-[#141824] p-3">
+                <p className="opacity-60">Patient</p>
                 <p className="font-semibold">{viewerOrder.patient?.firstName} {viewerOrder.patient?.lastName} ({viewerOrder.patient?.patientCode})</p>
               </div>
-              <div className="rounded-lg bg-slate-50 dark:bg-slate-900 p-3">
-                <p className="text-slate-500">Order / Priority</p>
+              <div className="rounded-xl bg-[#F6F3EC] dark:bg-[#141824] p-3">
+                <p className="opacity-60">Order / Priority</p>
                 <p className="font-semibold">{viewerOrder.orderCode} • {fmtEnum(viewerOrder.priority)}</p>
               </div>
-              <div className="rounded-lg bg-slate-50 dark:bg-slate-900 p-3">
-                <p className="text-slate-500">Ordering Physician</p>
+              <div className="rounded-xl bg-[#F6F3EC] dark:bg-[#141824] p-3">
+                <p className="opacity-60">Ordering Physician</p>
                 <p className="font-semibold">{viewerOrder.orderingDoctor ?? '—'}</p>
               </div>
-              <div className="rounded-lg bg-slate-50 dark:bg-slate-900 p-3">
-                <p className="text-slate-500">Reporting Radiologist</p>
+              <div className="rounded-xl bg-[#F6F3EC] dark:bg-[#141824] p-3">
+                <p className="opacity-60">Reporting Radiologist</p>
                 <p className="font-semibold">{viewerOrder.radiologist ?? 'Pending'}</p>
               </div>
             </div>
-            <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-3">
-              <p className="text-xs font-semibold uppercase text-slate-500 mb-1">Findings &amp; Impression</p>
+            <div className="rounded-xl border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 p-3">
+              <p className="text-xs font-semibold uppercase opacity-55 mb-1">Findings &amp; Impression</p>
               <p className="text-sm whitespace-pre-wrap">{viewerOrder.reportText || 'Report has not been finalized yet.'}</p>
             </div>
             <div className="flex justify-end gap-2">
@@ -361,21 +536,21 @@ export function RadiologyPage() {
       {reportOrder && (
         <QuickModal title={`Radiology Report — ${reportOrder.orderCode}`} onClose={() => setReportOrder(null)}>
           <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); reportMut.mutate(); }}>
-            <div className="text-xs text-slate-500">
+            <div className="text-xs opacity-70">
               {reportOrder.patient?.firstName} {reportOrder.patient?.lastName} • {fmtEnum(reportOrder.modality)} — {reportOrder.studyName}
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Reporting Radiologist</label>
+              <label className="block text-xs font-medium opacity-75 mb-1">Reporting Radiologist</label>
               <Input value={radiologist} onChange={(e) => setRadiologist(e.target.value)} placeholder="Dr. ..." />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Findings &amp; Impression *</label>
+              <label className="block text-xs font-medium opacity-75 mb-1">Findings &amp; Impression *</label>
               <textarea
                 required
                 rows={5}
                 value={reportText}
                 onChange={(e) => setReportText(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full rounded-xl border border-[#232A3F]/15 dark:border-[#EEF0F6]/15 bg-white dark:bg-[#141824] px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#7FD1C3]"
                 placeholder="Enter structured findings and clinical impression..."
               />
             </div>

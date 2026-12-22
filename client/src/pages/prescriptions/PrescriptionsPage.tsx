@@ -4,18 +4,21 @@ import { toast } from 'sonner';
 import {
   AlertTriangle,
   CheckCircle2,
+  Clock,
   Edit2,
   FileText,
+  Pill,
   Plus,
   RefreshCw,
-  Search,
   Trash2,
   XCircle,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
-import { fmtDateOnly, fmtDoctorName, fmtEnum, sortByNameAsc } from '../../lib/utils';
+import { fmtDateOnly, fmtDoctorName, fmtEnum, fmtPlural, sortByNameAsc } from '../../lib/utils';
 import { DOSAGE_ROUTES } from '../../lib/options';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Input, Select, Skeleton } from '../../components/ui/Primitives';
+import { KpiCard, buildSeriesFromDates } from '../../components/ui/KpiCard';
+import { MasterColumn, MasterRowAction, MasterTable } from '../../components/ui/MasterTable';
 import { QuickModal, downloadAuthFile } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 
@@ -38,13 +41,11 @@ const DEFAULT_ITEM: RxItemDraft = {
   route: 'ORAL',
 };
 
-const CLINICAL_DOCTOR_RE = /doctor|dr\.|physician|surgeon|consultant|cardiolog|neurolog|pediatr|orthop|gynecol|dermat|radiolog|anesthes|oncolog|pulmon|gastro/i;
+const CLINICAL_DOCTOR_RE =
+  /doctor|dr\.|physician|surgeon|consultant|cardiolog|neurolog|pediatr|orthop|gynecol|dermat|radiolog|anesthes|oncolog|pulmon|gastro/i;
 
 export function PrescriptionsPage() {
   const qc = useQueryClient();
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<any | null>(null);
   const [cancelTarget, setCancelTarget] = useState<any | null>(null);
@@ -56,15 +57,9 @@ export function PrescriptionsPage() {
   const [notes, setNotes] = useState('');
   const [items, setItems] = useState<RxItemDraft[]>([{ ...DEFAULT_ITEM }]);
 
-  const { data: rxList = [], isLoading } = useQuery<any[]>({
-    queryKey: ['prescriptions', search, statusFilter],
-    queryFn: () => {
-      const qs = new URLSearchParams();
-      if (search.trim()) qs.set('search', search.trim());
-      if (statusFilter) qs.set('status', statusFilter);
-      const q = qs.toString();
-      return apiFetch(`/prescriptions${q ? `?${q}` : ''}`);
-    },
+  const { data: rxList = [], isLoading, isError, error, refetch } = useQuery<any[]>({
+    queryKey: ['prescriptions'],
+    queryFn: () => apiFetch('/prescriptions'),
   });
 
   const { data: medicines = [] } = useQuery<any[]>({
@@ -75,7 +70,7 @@ export function PrescriptionsPage() {
   const { data: patients = [] } = useQuery<any[]>({
     queryKey: ['patients-min'],
     queryFn: async () => {
-      const r = await apiFetch<any>('/patients?limit=100');
+      const r = await apiFetch<any>('/patients?limit=500');
       return Array.isArray(r) ? r : r?.items ?? [];
     },
   });
@@ -146,7 +141,6 @@ export function PrescriptionsPage() {
     }
   };
 
-  // Live auto-check drug interactions whenever modal items change
   useEffect(() => {
     if (!open) return;
     const names = items.map((i) => i.medicineName.trim()).filter(Boolean);
@@ -260,14 +254,171 @@ export function PrescriptionsPage() {
   const statusTone = (s: string): 'emerald' | 'amber' | 'rose' | 'neutral' =>
     s === 'DISPENSED' ? 'emerald' : s === 'ACTIVE' ? 'amber' : s === 'CANCELLED' ? 'rose' : 'neutral';
 
-  const interactionCount = rxList.filter((r) => (r.interactionWarnings ?? []).length > 0).length;
+  const kpis = useMemo(
+    () => ({
+      total: rxList.length,
+      active: rxList.filter((r) => r.status === 'ACTIVE').length,
+      dispensed: rxList.filter((r) => r.status === 'DISPENSED').length,
+      interactions: rxList.filter((r) => (r.interactionWarnings ?? []).length > 0).length,
+    }),
+    [rxList],
+  );
+
+  const columns: MasterColumn<any>[] = useMemo(
+    () => [
+      {
+        id: 'createdAt',
+        label: 'Date',
+        accessor: (rx) => rx.createdAt,
+        sortValue: (rx) => new Date(rx.createdAt).getTime(),
+        sortable: true,
+        filterType: 'dateRange',
+        width: 120,
+        render: (rx) => <span className="text-xs whitespace-nowrap">{fmtDateOnly(rx.createdAt)}</span>,
+      },
+      {
+        id: 'patient',
+        label: 'Patient',
+        mobilePrimary: true,
+        accessor: (rx) => (rx.patient ? `${rx.patient.firstName} ${rx.patient.lastName}` : 'Patient'),
+        sortable: true,
+        filterType: 'text',
+        minWidth: 175,
+        render: (rx) => (
+          <div>
+            <p className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">
+              {rx.patient ? `${rx.patient.firstName} ${rx.patient.lastName}` : 'Patient'}
+            </p>
+            {rx.patient?.patientCode && (
+              <p className="text-[11px] font-mono opacity-60">{rx.patient.patientCode}</p>
+            )}
+          </div>
+        ),
+      },
+      {
+        id: 'doctor',
+        label: 'Doctor',
+        mobileSecondary: true,
+        accessor: (rx) => fmtDoctorName(rx.doctor),
+        sortable: true,
+        filterType: 'text',
+        minWidth: 165,
+      },
+      {
+        id: 'medications',
+        label: 'Medications',
+        accessor: (rx) => (rx.items ?? []).map((it: any) => it.medicineName).join(', '),
+        minWidth: 280,
+        render: (rx) => {
+          const rxWarnings: string[] = rx.interactionWarnings ?? [];
+          return (
+            <div className="space-y-1.5">
+              {(rx.items ?? []).slice(0, 3).map((it: any) => (
+                <div
+                  key={it.id ?? `${it.medicineName}-${it.dosage}`}
+                  className="text-xs rounded-lg bg-[#F6F3EC] dark:bg-[#141824] px-2.5 py-1"
+                >
+                  <span className="font-semibold">{it.medicineName}</span>
+                  <span className="opacity-70">
+                    {' '}
+                    · {it.dosage} · {fmtEnum(it.frequency)} · {it.duration} · {fmtEnum(it.route)}
+                  </span>
+                </div>
+              ))}
+              {(rx.items ?? []).length > 3 && (
+                <p className="text-[11px] opacity-60">+{rx.items.length - 3} more {rx.items.length - 3 === 1 ? 'medication' : 'medications'}</p>
+              )}
+              {rxWarnings.length > 0 && (
+                <div className="inline-flex items-center gap-1 rounded-full bg-rose-100 dark:bg-rose-950/60 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                  <AlertTriangle className="h-3 w-3 shrink-0" />
+                  {fmtPlural(rxWarnings.length, 'interaction warning', 'interaction warnings')}
+                </div>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        id: 'itemCount',
+        label: 'Items',
+        accessor: (rx) => (rx.items ?? []).length,
+        sortValue: (rx) => (rx.items ?? []).length,
+        sortable: true,
+        align: 'right',
+        width: 80,
+        defaultHidden: true,
+        render: (rx) => <span className="font-mono text-xs">{(rx.items ?? []).length}</span>,
+      },
+      {
+        id: 'status',
+        label: 'Status',
+        accessor: (rx) => fmtEnum(rx.status),
+        sortable: true,
+        filterType: 'select',
+        filterOptions: [
+          { value: 'Active', label: 'Active' },
+          { value: 'Dispensed', label: 'Dispensed' },
+          { value: 'Cancelled', label: 'Cancelled' },
+        ],
+        width: 120,
+        render: (rx) => <Badge tone={statusTone(rx.status)}>{fmtEnum(rx.status)}</Badge>,
+      },
+    ],
+    [],
+  );
+
+  const rowActions: MasterRowAction<any>[] = useMemo(
+    () => [
+      {
+        id: 'dispense',
+        label: 'Dispense',
+        variant: 'primary',
+        icon: <CheckCircle2 className="h-3.5 w-3.5" />,
+        hidden: (rx) => rx.status !== 'ACTIVE',
+        onClick: (rx) => dispenseMut.mutate(rx.id),
+      },
+      {
+        id: 'edit',
+        label: 'Edit',
+        icon: <Edit2 className="h-3.5 w-3.5" />,
+        hidden: (rx) => rx.status !== 'ACTIVE',
+        onClick: (rx) => openEdit(rx),
+      },
+      {
+        id: 'refill',
+        label: 'Refill',
+        icon: <RefreshCw className="h-3.5 w-3.5" />,
+        onClick: (rx) => refillMut.mutate(rx.id),
+      },
+      {
+        id: 'pdf',
+        label: 'PDF',
+        icon: <FileText className="h-3.5 w-3.5" />,
+        onClick: (rx) =>
+          downloadAuthFile(`/api/prescriptions/${rx.id}/pdf`, `rx-${rx.patient?.patientCode ?? rx.id}.pdf`),
+      },
+      {
+        id: 'cancel',
+        label: 'Cancel',
+        variant: 'danger',
+        icon: <XCircle className="h-3.5 w-3.5" />,
+        hidden: (rx) => rx.status === 'CANCELLED' || rx.status === 'DISPENSED',
+        onClick: (rx) => {
+          setCancelTarget(rx);
+          setCancelReason('');
+        },
+      },
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Prescriptions (Rx)</h1>
-          <p className="text-sm text-slate-500">
+          <h1 className="text-2xl font-bold tracking-tight text-[#232A3F] dark:text-[#EEF0F6]">Prescriptions (Rx)</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65 mt-0.5">
             Write e-prescriptions, inspect drug-interaction alerts, edit, refill, cancel, dispense, and export PDF.
           </p>
         </div>
@@ -277,179 +428,168 @@ export function PrescriptionsPage() {
         </Button>
       </div>
 
-      <Card className="p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-80 sm:w-96 max-w-full">
-              <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search patient, doctor, medication..."
-                className="pl-9"
-              />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiCard
+          title="Total Prescriptions"
+          value={kpis.total}
+          icon={Pill}
+          tone="sky"
+          loading={isLoading}
+          sparkData={buildSeriesFromDates(rxList, (r: any) => r.createdAt, 7)}
+          subtitle={`${rxList.reduce((s: number, r: any) => s + (r.items?.length ?? 0), 0)} total medication lines`}
+        />
+        <KpiCard
+          title="Active Orders"
+          value={kpis.active}
+          icon={Clock}
+          tone="butter"
+          loading={isLoading}
+          progress={kpis.total > 0 ? Math.round((kpis.active / kpis.total) * 100) : 0}
+          progressLabel={`${kpis.total > 0 ? Math.round((kpis.active / kpis.total) * 100) : 0}% awaiting dispense`}
+          subtitle="Open for pharmacy fulfillment"
+          trendIcon="activity"
+        />
+        <KpiCard
+          title="Dispensed"
+          value={kpis.dispensed}
+          icon={CheckCircle2}
+          tone="aqua"
+          loading={isLoading}
+          progress={kpis.total > 0 ? Math.round((kpis.dispensed / kpis.total) * 100) : 0}
+          progressLabel={`${kpis.total > 0 ? Math.round((kpis.dispensed / kpis.total) * 100) : 0}% fulfilled`}
+          subtitle={`${kpis.dispensed} of ${kpis.total} completed`}
+          badge={{ tone: 'ok', label: 'Fulfilled' }}
+        />
+        <KpiCard
+          title="Interaction Alerts"
+          value={kpis.interactions}
+          icon={AlertTriangle}
+          tone="lime"
+          loading={isLoading}
+          subtitle={kpis.interactions > 0 ? 'Review drug-pair warnings' : 'No conflicts detected'}
+          badge={kpis.interactions > 0 ? { tone: 'critical', label: 'Action Req.' } : { tone: 'ok', label: 'Safe' }}
+          trendIcon="activity"
+        />
+      </div>
+
+      <MasterTable
+        tableId="prescriptions"
+        data={rxList}
+        columns={columns}
+        loading={isLoading}
+        error={isError ? (error as any)?.message || 'Failed to load prescriptions' : null}
+        onRetry={() => refetch()}
+        searchPlaceholder="Search patient, doctor, medication..."
+        searchFields={(rx) =>
+          `${rx.patient?.firstName ?? ''} ${rx.patient?.lastName ?? ''} ${rx.patient?.patientCode ?? ''} ${fmtDoctorName(rx.doctor)} ${(rx.items ?? []).map((it: any) => it.medicineName).join(' ')} ${rx.notes ?? ''} ${rx.status ?? ''}`
+        }
+        rowActions={rowActions}
+        pageSizeOptions={[15, 25, 50, 100]}
+        defaultPageSize={25}
+        initialSort={[{ id: 'createdAt', dir: 'desc' }]}
+        itemLabel={['prescription', 'prescriptions']}
+        exportFilename="evercare-prescriptions"
+        drawerTitle={(rx) => `Rx — ${rx.patient ? `${rx.patient.firstName} ${rx.patient.lastName}` : 'Patient'}`}
+        renderDrawer={(rx, close) => {
+          const rxWarnings: string[] = rx.interactionWarnings ?? [];
+          return (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <Badge tone={statusTone(rx.status)}>{fmtEnum(rx.status)}</Badge>
+                <span className="text-xs opacity-65">{fmtDateOnly(rx.createdAt)}</span>
+              </div>
+
+              <div className="rounded-[16px] bg-[#F6F3EC] dark:bg-[#141824] p-4 space-y-2 text-xs">
+                <div className="flex justify-between">
+                  <span className="opacity-60">Patient</span>
+                  <span className="font-semibold">
+                    {rx.patient ? `${rx.patient.firstName} ${rx.patient.lastName}` : 'Patient'}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="opacity-60">Prescribed By</span>
+                  <span className="font-semibold">{fmtDoctorName(rx.doctor)}</span>
+                </div>
+              </div>
+
+              {rxWarnings.length > 0 && (
+                <div className="rounded-[14px] border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/50 p-3 space-y-1 text-xs text-rose-800 dark:text-rose-200">
+                  <p className="font-semibold flex items-center gap-1.5">
+                    <AlertTriangle className="h-4 w-4" />
+                    Drug Interaction Warnings
+                  </p>
+                  {rxWarnings.map((w, i) => (
+                    <p key={i}>• {w}</p>
+                  ))}
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <p className="text-[11px] font-semibold uppercase opacity-60">
+                  Medications ({fmtPlural((rx.items ?? []).length, 'item', 'items')})
+                </p>
+                {(rx.items ?? []).map((it: any) => (
+                  <div
+                    key={it.id ?? `${it.medicineName}-${it.dosage}`}
+                    className="rounded-[12px] border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 p-3 text-xs"
+                  >
+                    <p className="font-semibold">{it.medicineName}</p>
+                    <p className="opacity-70 mt-0.5">
+                      {it.dosage} · {fmtEnum(it.frequency)} · {it.duration} · {fmtEnum(it.route)} · Qty {it.quantity}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              {rx.notes && (
+                <div className="rounded-[12px] border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 p-3 text-xs">
+                  <p className="text-[10px] font-semibold uppercase opacity-55 mb-1">Clinical Notes</p>
+                  <p>{rx.notes}</p>
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-2 pt-2 border-t border-[#232A3F]/10 dark:border-[#EEF0F6]/10">
+                {rx.status === 'ACTIVE' && (
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      dispenseMut.mutate(rx.id);
+                      close();
+                    }}
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    Dispense
+                  </Button>
+                )}
+                {rx.status === 'ACTIVE' && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      close();
+                      openEdit(rx);
+                    }}
+                  >
+                    <Edit2 className="h-4 w-4" />
+                    Edit
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() =>
+                    downloadAuthFile(`/api/prescriptions/${rx.id}/pdf`, `rx-${rx.patient?.patientCode ?? rx.id}.pdf`)
+                  }
+                >
+                  <FileText className="h-4 w-4" />
+                  Export PDF
+                </Button>
+              </div>
             </div>
-            <Select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="w-44"
-            >
-              <option value="">All Statuses</option>
-              <option value="ACTIVE">Active</option>
-              <option value="CANCELLED">Cancelled</option>
-              <option value="DISPENSED">Dispensed</option>
-            </Select>
-          </div>
-          {interactionCount > 0 && (
-            <Badge tone="rose" className="gap-1.5 py-1">
-              <AlertTriangle className="h-3.5 w-3.5" />
-              {interactionCount} Rx with drug interactions
-            </Badge>
-          )}
-        </div>
+          );
+        }}
+      />
 
-        <div className="overflow-x-auto">
-          {isLoading ? (
-            <p className="text-sm text-slate-500 py-6 text-center">Loading prescriptions...</p>
-          ) : rxList.length === 0 ? (
-            <p className="text-sm text-slate-400 py-8 text-center">No prescriptions match your current filters.</p>
-          ) : (
-            <table className="w-full text-sm text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-900/60">
-                  <th className="px-3 py-2.5 whitespace-nowrap">Date</th>
-                  <th className="px-3 py-2.5">Patient</th>
-                  <th className="px-3 py-2.5">Doctor</th>
-                  <th className="px-3 py-2.5">Medications (Dose / Freq / Duration / Route)</th>
-                  <th className="px-3 py-2.5">Status</th>
-                  <th className="px-3 py-2.5">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rxList.map((rx: any) => {
-                  const rxWarnings: string[] = rx.interactionWarnings ?? [];
-                  return (
-                    <tr
-                      key={rx.id}
-                      className="border-b border-slate-100 dark:border-slate-800/60 hover:bg-slate-50 dark:hover:bg-slate-800/40 align-top"
-                    >
-                      <td className="px-3 py-3 text-xs whitespace-nowrap text-slate-600 dark:text-slate-300">
-                        {fmtDateOnly(rx.createdAt)}
-                      </td>
-                      <td className="px-3 py-3 whitespace-nowrap">
-                        <p className="font-medium text-slate-900 dark:text-white">
-                          {rx.patient ? `${rx.patient.firstName} ${rx.patient.lastName}` : 'Patient'}
-                        </p>
-                      </td>
-                      <td className="px-3 py-3 whitespace-nowrap">{fmtDoctorName(rx.doctor)}</td>
-                      <td className="px-3 py-3 space-y-1.5 min-w-[260px]">
-                        <div className="space-y-1">
-                          {(rx.items ?? []).map((it: any) => (
-                            <div
-                              key={it.id ?? `${it.medicineName}-${it.dosage}`}
-                              className="text-xs rounded-md bg-slate-50 dark:bg-slate-800/80 px-2.5 py-1.5"
-                            >
-                              <span className="font-semibold text-slate-900 dark:text-white">{it.medicineName}</span>
-                              <span className="text-slate-500">
-                                {' '}
-                                &middot; {it.dosage} &middot; {fmtEnum(it.frequency)} &middot; {it.duration} &middot;{' '}
-                                <span className="font-medium text-slate-700 dark:text-slate-300">
-                                  {fmtEnum(it.route)}
-                                </span>
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                        {rxWarnings.length > 0 && (
-                          <div className="space-y-1 pt-0.5">
-                            {rxWarnings.map((w, idx) => (
-                              <div
-                                key={idx}
-                                className="inline-flex items-start gap-1.5 rounded-md border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/50 px-2 py-1 text-[11px] font-medium text-rose-700 dark:text-rose-300 mr-1"
-                              >
-                                <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-                                <span>{w}</span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-3 py-3">
-                        <Badge tone={statusTone(rx.status)}>{fmtEnum(rx.status)}</Badge>
-                      </td>
-                      <td className="px-3 py-3">
-                        <div className="flex flex-wrap gap-1.5">
-                          {rx.status === 'ACTIVE' && (
-                            <>
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                className="px-2 py-1 text-xs border-emerald-300 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300"
-                                onClick={() => dispenseMut.mutate(rx.id)}
-                              >
-                                <CheckCircle2 className="h-3.5 w-3.5" />
-                                Dispense
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                className="px-2 py-1 text-xs"
-                                onClick={() => openEdit(rx)}
-                              >
-                                <Edit2 className="h-3.5 w-3.5" />
-                                Edit
-                              </Button>
-                            </>
-                          )}
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            className="px-2 py-1 text-xs border-teal-200 text-teal-700 hover:bg-teal-50 dark:border-teal-800 dark:text-teal-300"
-                            onClick={() => refillMut.mutate(rx.id)}
-                          >
-                            <RefreshCw className="h-3.5 w-3.5" />
-                            Refill
-                          </Button>
-                          {rx.status !== 'CANCELLED' && rx.status !== 'DISPENSED' && (
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              className="px-2 py-1 text-xs border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300"
-                              onClick={() => {
-                                setCancelTarget(rx);
-                                setCancelReason('');
-                              }}
-                            >
-                              <XCircle className="h-3.5 w-3.5" />
-                              Cancel
-                            </Button>
-                          )}
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            className="px-2 py-1 text-xs"
-                            onClick={() =>
-                              downloadAuthFile(
-                                `/api/prescriptions/${rx.id}/pdf`,
-                                `rx-${rx.patient?.patientCode ?? rx.id}.pdf`,
-                              )
-                            }
-                          >
-                            <FileText className="h-3.5 w-3.5" />
-                            PDF
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </Card>
-
-      {/* Create / Edit Prescription Modal */}
       {open && (
         <QuickModal
           title={editing ? 'Edit Prescription' : 'New Prescription'}
@@ -471,7 +611,7 @@ export function PrescriptionsPage() {
               <div className="text-xs text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 p-3 rounded-lg space-y-1">
                 <p className="font-semibold flex items-center gap-1.5">
                   <AlertTriangle className="h-4 w-4 text-rose-600" />
-                  Drug Interaction Warning{warnings.length > 1 ? 's' : ''} Detected
+                  Drug Interaction {fmtPlural(warnings.length, 'Warning', 'Warnings')} Detected
                 </p>
                 {warnings.map((w, i) => (
                   <p key={i} className="pl-5">
@@ -483,7 +623,7 @@ export function PrescriptionsPage() {
 
             <div className="grid sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Patient</label>
+                <label className="block text-xs font-medium opacity-75 mb-1">Patient</label>
                 <SearchableSelect
                   required
                   disabled={Boolean(editing)}
@@ -495,7 +635,7 @@ export function PrescriptionsPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Doctor</label>
+                <label className="block text-xs font-medium opacity-75 mb-1">Doctor</label>
                 <SearchableSelect
                   required
                   disabled={Boolean(editing)}
@@ -510,7 +650,7 @@ export function PrescriptionsPage() {
 
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="text-xs font-semibold uppercase text-slate-500">Medications</label>
+                <label className="text-xs font-semibold uppercase opacity-60">Medications</label>
                 <div className="flex gap-2">
                   <Button
                     type="button"
@@ -524,7 +664,7 @@ export function PrescriptionsPage() {
                   <Button
                     type="button"
                     variant="secondary"
-                    className="px-2.5 py-1 text-xs border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                    className="px-2.5 py-1 text-xs"
                     onClick={() => setItems([...items, { ...DEFAULT_ITEM }])}
                   >
                     <Plus className="h-3.5 w-3.5" />
@@ -540,113 +680,111 @@ export function PrescriptionsPage() {
                       ? [{ value: it.medicineName, label: it.medicineName }, ...medicineOptions]
                       : medicineOptions;
                   return (
-                  <div key={idx} className="grid grid-cols-12 gap-1.5 items-center">
-                    <div className="col-span-4">
-                      <SearchableSelect
-                        required
-                        value={it.medicineName}
-                        onChange={(val) => {
-                          const med = medicines.find((m: any) => m.name === val);
-                          const n = [...items];
-                          n[idx] = {
-                            ...it,
-                            medicineName: val,
-                            dosage: med?.strength || it.dosage,
-                          };
-                          setItems(n);
-                        }}
-                        options={rowMedOpts}
-                        placeholder="Select medication..."
-                        searchPlaceholder="Search medicine..."
-                      />
-                    </div>
-                    <Input
-                      required
-                      placeholder="Dose"
-                      value={it.dosage}
-                      onChange={(e) => {
-                        const n = [...items];
-                        n[idx] = { ...it, dosage: e.target.value };
-                        setItems(n);
-                      }}
-                      className="col-span-2 text-xs py-1.5"
-                    />
-                    <Input
-                      required
-                      placeholder="Freq (BID)"
-                      value={it.frequency}
-                      onChange={(e) => {
-                        const n = [...items];
-                        n[idx] = { ...it, frequency: e.target.value };
-                        setItems(n);
-                      }}
-                      className="col-span-1 text-xs py-1.5"
-                    />
-                    <Input
-                      required
-                      placeholder="Duration"
-                      value={it.duration}
-                      onChange={(e) => {
-                        const n = [...items];
-                        n[idx] = { ...it, duration: e.target.value };
-                        setItems(n);
-                      }}
-                      className="col-span-2 text-xs py-1.5"
-                    />
-                    <Select
-                      value={it.route}
-                      onChange={(e) => {
-                        const n = [...items];
-                        n[idx] = { ...it, route: e.target.value };
-                        setItems(n);
-                      }}
-                      className="col-span-2 text-xs py-1.5 px-2"
-                    >
-                      {ROUTES.map((r) => (
-                        <option key={r} value={r}>
-                          {fmtEnum(r)}
-                        </option>
-                      ))}
-                    </Select>
-                    <div className="col-span-1 flex items-center gap-1">
+                    <div key={idx} className="grid grid-cols-12 gap-1.5 items-center">
+                      <div className="col-span-4">
+                        <SearchableSelect
+                          required
+                          value={it.medicineName}
+                          onChange={(val) => {
+                            const med = medicines.find((m: any) => m.name === val);
+                            const n = [...items];
+                            n[idx] = {
+                              ...it,
+                              medicineName: val,
+                              dosage: med?.strength || it.dosage,
+                            };
+                            setItems(n);
+                          }}
+                          options={rowMedOpts}
+                          placeholder="Select medication..."
+                          searchPlaceholder="Search medicine..."
+                        />
+                      </div>
                       <Input
-                        type="number"
-                        min={1}
-                        value={it.quantity}
+                        required
+                        placeholder="Dose"
+                        value={it.dosage}
                         onChange={(e) => {
                           const n = [...items];
-                          n[idx] = { ...it, quantity: Number(e.target.value) };
+                          n[idx] = { ...it, dosage: e.target.value };
                           setItems(n);
                         }}
-                        className="text-xs py-1.5 px-1.5 text-center"
-                        title="Quantity"
+                        className="col-span-2 text-xs py-1.5"
                       />
-                      {items.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => setItems(items.filter((_, i) => i !== idx))}
-                          className="text-rose-500 hover:text-rose-700 p-0.5"
-                          title="Remove medication"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      )}
+                      <Input
+                        required
+                        placeholder="Freq (BID)"
+                        value={it.frequency}
+                        onChange={(e) => {
+                          const n = [...items];
+                          n[idx] = { ...it, frequency: e.target.value };
+                          setItems(n);
+                        }}
+                        className="col-span-1 text-xs py-1.5"
+                      />
+                      <Input
+                        required
+                        placeholder="Duration"
+                        value={it.duration}
+                        onChange={(e) => {
+                          const n = [...items];
+                          n[idx] = { ...it, duration: e.target.value };
+                          setItems(n);
+                        }}
+                        className="col-span-2 text-xs py-1.5"
+                      />
+                      <Select
+                        value={it.route}
+                        onChange={(e) => {
+                          const n = [...items];
+                          n[idx] = { ...it, route: e.target.value };
+                          setItems(n);
+                        }}
+                        className="col-span-2 text-xs py-1.5 px-2"
+                      >
+                        {ROUTES.map((r) => (
+                          <option key={r} value={r}>
+                            {fmtEnum(r)}
+                          </option>
+                        ))}
+                      </Select>
+                      <div className="col-span-1 flex items-center gap-1">
+                        <Input
+                          type="number"
+                          min={1}
+                          value={it.quantity}
+                          onChange={(e) => {
+                            const n = [...items];
+                            n[idx] = { ...it, quantity: Number(e.target.value) };
+                            setItems(n);
+                          }}
+                          className="text-xs py-1.5 px-1.5 text-center"
+                          title="Quantity"
+                        />
+                        {items.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setItems(items.filter((_, i) => i !== idx))}
+                            className="text-rose-500 hover:text-rose-700 p-0.5"
+                            title="Remove medication"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
                   );
                 })}
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                Clinical Notes (optional)
-              </label>
+              <label className="block text-xs font-medium opacity-75 mb-1">Clinical Notes (optional)</label>
               <textarea
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full rounded-xl border border-[#232A3F]/15 dark:border-[#EEF0F6]/15 bg-white dark:bg-[#141824] px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#7FD1C3]"
               />
             </div>
 
@@ -669,7 +807,6 @@ export function PrescriptionsPage() {
         </QuickModal>
       )}
 
-      {/* Cancel Prescription Modal */}
       {cancelTarget && (
         <QuickModal title="Cancel Prescription" onClose={() => setCancelTarget(null)}>
           <form
@@ -679,7 +816,7 @@ export function PrescriptionsPage() {
               cancelMut.mutate({ id: cancelTarget.id, reason: cancelReason.trim() });
             }}
           >
-            <p className="text-sm text-slate-600 dark:text-slate-300">
+            <p className="text-sm opacity-80">
               Cancel this prescription for{' '}
               <strong>
                 {cancelTarget.patient?.firstName} {cancelTarget.patient?.lastName}

@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Ban, CheckCircle2, Plus, Search, ShieldCheck, Utensils } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 import { fmtDateOnly, fmtEnum, sortByNameAsc } from '../../lib/utils';
@@ -136,8 +137,8 @@ export function DietaryPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Dietary &amp; Nutrition</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Dietary &amp; Nutrition</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Food allergy alerts, NPO hold toggles, real BMI &amp; MUST/SGA/MNA risk-tier scoring, macro/fluid targets, meal tray status, and dietitian sign-off.
           </p>
         </div>
@@ -147,11 +148,49 @@ export function DietaryPage() {
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="p-4"><p className="text-xs font-medium text-slate-500">Active Diet Orders</p><p className="text-2xl font-bold mt-1">{rows.length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-rose-600">Food Allergy Alerts</p><p className="text-2xl font-bold text-rose-600 mt-1">{rows.filter((r) => Boolean(r.allergies)).length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-amber-600">NPO Holds</p><p className="text-2xl font-bold text-amber-600 mt-1">{rows.filter((r) => r.npo).length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-emerald-600">High Risk (MUST/SGA/MNA)</p><p className="text-2xl font-bold text-emerald-600 mt-1">{rows.filter((r) => r.riskTier === 'HIGH').length}</p></Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          title="Active Diet Orders"
+          value={rows.length}
+          icon={Utensils}
+          tone="sky"
+          loading={isLoading}
+          subtitle={`${rows.filter((r) => r.dietitianSignOff).length} dietitian signed`}
+          trendIcon="none"
+          onClick={() => setRiskFilter('ALL')}
+        />
+        <KpiCard
+          title="Food Allergy Alerts"
+          value={rows.filter((r) => Boolean(r.allergies)).length}
+          icon={AlertTriangle}
+          tone="butter"
+          loading={isLoading}
+          subtitle="Flagged tray precautions"
+          badge={rows.some((r) => Boolean(r.allergies)) ? { tone: 'critical', label: 'Allergy' } : { tone: 'ok', label: 'None' }}
+          trendIcon="none"
+          onClick={() => setRiskFilter('ALLERGY')}
+        />
+        <KpiCard
+          title="NPO Holds"
+          value={rows.filter((r) => r.npo).length}
+          icon={Ban}
+          tone="aqua"
+          loading={isLoading}
+          subtitle="Nil per os restrictions"
+          badge={rows.some((r) => r.npo) ? { tone: 'warning', label: 'Held' } : undefined}
+          trendIcon="none"
+          onClick={() => setRiskFilter('NPO')}
+        />
+        <KpiCard
+          title="High Nutrition Risk"
+          value={rows.filter((r) => r.riskTier === 'HIGH').length}
+          icon={ShieldCheck}
+          tone="lime"
+          loading={isLoading}
+          subtitle="MUST / SGA / MNA score"
+          trendIcon="activity"
+          onClick={() => setRiskFilter('HIGH')}
+        />
       </div>
 
       {/* Filters */}
@@ -173,11 +212,11 @@ export function DietaryPage() {
       {/* Table */}
       <Card className="overflow-x-auto">
         {isLoading ? (
-          <p className="p-6 text-sm text-slate-500">Loading diet orders...</p>
+          <TableSkeleton rows={5} cols={5} />
         ) : (
           <table className="w-full text-sm text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-800/50">
+              <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500 bg-[#F6F3EC]/70 dark:bg-[#141824]/70">
                 <th className="px-3.5 py-2.5">Patient</th>
                 <th className="px-3.5 py-2.5">Diet / Allergy Alerts</th>
                 <th className="px-3.5 py-2.5">BMI &amp; Screening Risk</th>
@@ -188,13 +227,13 @@ export function DietaryPage() {
             </thead>
             <tbody>
               {filtered.map((r: any) => (
-                <tr key={r.id} className={`border-b border-slate-100 dark:border-slate-800/60 align-top ${r.npo ? 'bg-rose-50/40 dark:bg-rose-950/10' : ''}`}>
+                <tr key={r.id} className={`border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60 align-top ${r.npo ? 'bg-rose-50/40 dark:bg-rose-950/10' : ''}`}>
                   <td className="px-3.5 py-3">
                     <div className="font-medium">{r.patientName}</div>
                     <div className="text-[11px] text-slate-500 mt-0.5">{fmtDateOnly(r.createdAt)}</div>
                   </td>
                   <td className="px-3.5 py-3 space-y-1.5 max-w-[230px]">
-                    <div className="flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-100">
+                    <div className="flex items-center gap-1.5 font-semibold text-[#232A3F] dark:text-[#EEF0F6]">
                       <Utensils className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                       <span>{r.npo ? 'NPO (Nil By Mouth)' : r.dietType}</span>
                     </div>
@@ -299,7 +338,7 @@ export function DietaryPage() {
               <div><label className="block text-xs font-medium text-slate-600 mb-1">Food Allergies (alert)</label><Input value={form.allergies} onChange={(e) => setForm({ ...form, allergies: e.target.value })} placeholder="e.g. Peanuts, Shellfish" /></div>
               <div><label className="block text-xs font-medium text-slate-600 mb-1">Intolerances</label><Input value={form.intolerances} onChange={(e) => setForm({ ...form, intolerances: e.target.value })} placeholder="e.g. Lactose, Gluten" /></div>
             </div>
-            <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 p-3 space-y-2">
+            <div className="rounded-lg border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 bg-[#F6F3EC]/60 dark:bg-[#141824]/60 p-3 space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold">BMI &amp; Screening Calculator</span>
                 <span className="font-mono">BMI <strong>{bmiPreview.toFixed(1)}</strong> · <Badge tone={RISK_TONE[riskPreview]}>{riskPreview} Risk</Badge></span>

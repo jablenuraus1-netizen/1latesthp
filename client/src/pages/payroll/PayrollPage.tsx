@@ -1,13 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, CreditCard, Download, FileText, Plus, Search } from 'lucide-react';
+import { Banknote, CheckCircle2, CreditCard, Download, FileText, MinusCircle, Plus, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Input, Select } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
+import { MasterColumn, MasterRowAction, MasterTable } from '../../components/ui/MasterTable';
 import { QuickModal, downloadAuthFile } from '../../components/ui/QuickModal';
-import { fmtCurrency, fmtEnum, sortByNameAsc } from '../../lib/utils';
+import { fmtCurrency, fmtEnum, fmtPlural, sortByNameAsc } from '../../lib/utils';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const formatPeriod = (m: number, y: number) => `${MONTHS[m - 1] ?? m} ${y}`;
 
 export function PayrollPage() {
   const qc = useQueryClient();
@@ -16,12 +19,7 @@ export function PayrollPage() {
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [year, setYear] = useState(now.getFullYear());
 
-  const [search, setSearch] = useState('');
-  const [periodFilter, setPeriodFilter] = useState('ALL');
-  const [statusFilter, setStatusFilter] = useState('ALL');
-  const [deptFilter, setDeptFilter] = useState('ALL');
-
-  const { data: items = [], isLoading } = useQuery<any[]>({
+  const { data: items = [], isLoading, error, refetch } = useQuery<any[]>({
     queryKey: ['payroll'],
     queryFn: () => apiFetch('/payroll'),
   });
@@ -40,27 +38,8 @@ export function PayrollPage() {
     return sortByNameAsc(Array.from(set));
   }, [items]);
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return items.filter((p) => {
-      const pKey = `${p.year}-${String(p.month).padStart(2, '0')}`;
-      if (periodFilter !== 'ALL' && pKey !== periodFilter) return false;
-      if (statusFilter !== 'ALL' && p.status !== statusFilter) return false;
-      if (deptFilter !== 'ALL' && p.employee?.department?.name !== deptFilter) return false;
-      if (!q) return true;
-      const hay = [
-        p.employee?.firstName,
-        p.employee?.lastName,
-        p.employee?.employeeCode,
-        p.employee?.designation,
-        p.employee?.department?.name,
-      ].filter(Boolean).join(' ').toLowerCase();
-      return hay.includes(q);
-    });
-  }, [items, search, periodFilter, statusFilter, deptFilter]);
-
   const totals = useMemo(() => {
-    return filtered.reduce(
+    return items.reduce(
       (acc, p) => {
         acc.base += Number(p.baseSalary ?? 0);
         acc.allowances += Number(p.allowances ?? 0);
@@ -70,11 +49,14 @@ export function PayrollPage() {
         acc.tax += Number(p.taxDeduction ?? 0);
         acc.pf += Number(p.pfDeduction ?? 0);
         acc.net += Number(p.netSalary ?? 0);
+        if (p.status === 'PAID') acc.paidCount += 1;
+        else if (p.status === 'APPROVED') acc.approvedCount += 1;
+        else acc.pendingCount += 1;
         return acc;
       },
-      { base: 0, allowances: 0, overtime: 0, gross: 0, deductions: 0, tax: 0, pf: 0, net: 0 },
+      { base: 0, allowances: 0, overtime: 0, gross: 0, deductions: 0, tax: 0, pf: 0, net: 0, paidCount: 0, approvedCount: 0, pendingCount: 0 },
     );
-  }, [filtered]);
+  }, [items]);
 
   const genMut = useMutation({
     mutationFn: () =>
@@ -85,7 +67,7 @@ export function PayrollPage() {
     onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ['payroll'] });
       setOpen(false);
-      toast.success(`Payroll generated for ${res?.count ?? 0} ${(res?.count ?? 0) === 1 ? 'employee' : 'employees'}.`);
+      toast.success(`Payroll generated for ${fmtPlural(res?.count ?? 0, 'employee')}.`);
     },
     onError: (e: any) => toast.error(e?.message || 'Failed to generate payroll'),
   });
@@ -100,22 +82,180 @@ export function PayrollPage() {
     onError: (e: any) => toast.error(e?.message || 'Failed to update payroll status'),
   });
 
-  const formatPeriod = (m: number, y: number) => `${MONTHS[m - 1] ?? m} ${y}`;
+  const columns: MasterColumn<any>[] = useMemo(() => [
+    {
+      id: 'employee',
+      label: 'Employee',
+      accessor: (r) => `${r.employee?.firstName ?? ''} ${r.employee?.lastName ?? ''}`.trim(),
+      sortable: true,
+      minWidth: 165,
+      mobilePrimary: true,
+      render: (r) => (
+        <div className="leading-tight">
+          <div className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">
+            {r.employee?.firstName} {r.employee?.lastName}
+          </div>
+          <div className="text-[11px] font-mono text-slate-500">{r.employee?.employeeCode ?? '—'}</div>
+        </div>
+      ),
+    },
+    {
+      id: 'department',
+      label: 'Role & Dept',
+      accessor: (r) => r.employee?.department?.name ?? '—',
+      sortable: true,
+      filterType: 'select',
+      filterOptions: departments.map((d) => ({ value: d, label: d })),
+      minWidth: 155,
+      render: (r) => (
+        <div className="text-xs leading-tight">
+          <div className="font-medium text-slate-700 dark:text-slate-300">{r.employee?.designation ?? '—'}</div>
+          <div className="text-slate-500">{r.employee?.department?.name ?? '—'}</div>
+        </div>
+      ),
+    },
+    {
+      id: 'period',
+      label: 'Period',
+      accessor: (r) => `${r.year}-${String(r.month).padStart(2, '0')}`,
+      sortable: true,
+      filterType: 'select',
+      filterOptions: periods.map((key) => {
+        const [y, m] = key.split('-').map(Number);
+        return { value: key, label: formatPeriod(m, y) };
+      }),
+      minWidth: 100,
+      mobileSecondary: true,
+      render: (r) => <span className="text-xs font-medium whitespace-nowrap">{formatPeriod(r.month, r.year)}</span>,
+    },
+    {
+      id: 'baseSalary',
+      label: 'Base',
+      align: 'right',
+      accessor: (r) => Number(r.baseSalary ?? 0),
+      sortable: true,
+      minWidth: 105,
+      render: (r) => <span className="font-mono text-xs tabular-nums whitespace-nowrap">{fmtCurrency(r.baseSalary)}</span>,
+    },
+    {
+      id: 'allowances',
+      label: 'Allow.',
+      align: 'right',
+      accessor: (r) => Number(r.allowances ?? 0),
+      sortable: true,
+      defaultHidden: true,
+      minWidth: 95,
+      render: (r) => <span className="font-mono text-xs tabular-nums whitespace-nowrap">{fmtCurrency(r.allowances)}</span>,
+    },
+    {
+      id: 'overtimePay',
+      label: 'OT',
+      align: 'right',
+      accessor: (r) => Number(r.overtimePay ?? 0),
+      sortable: true,
+      minWidth: 95,
+      render: (r) => <span className="font-mono text-xs tabular-nums whitespace-nowrap text-blue-600">{fmtCurrency(r.overtimePay)}</span>,
+    },
+    {
+      id: 'deductions',
+      label: 'Tax+PF',
+      align: 'right',
+      accessor: (r) => Number(r.taxDeduction ?? 0) + Number(r.pfDeduction ?? 0),
+      sortable: true,
+      minWidth: 100,
+      render: (r) => {
+        const ded = Number(r.taxDeduction ?? 0) + Number(r.pfDeduction ?? 0);
+        return (
+          <span
+            className="font-mono text-xs tabular-nums whitespace-nowrap text-rose-600"
+            title={`Tax: ${fmtCurrency(r.taxDeduction)} | PF: ${fmtCurrency(r.pfDeduction)}`}
+          >
+            -{fmtCurrency(ded)}
+          </span>
+        );
+      },
+    },
+    {
+      id: 'grossSalary',
+      label: 'Gross',
+      align: 'right',
+      accessor: (r) => Number(r.grossSalary ?? 0),
+      sortable: true,
+      minWidth: 110,
+      render: (r) => <span className="font-mono text-xs font-medium tabular-nums whitespace-nowrap">{fmtCurrency(r.grossSalary)}</span>,
+    },
+    {
+      id: 'netSalary',
+      label: 'Net',
+      align: 'right',
+      accessor: (r) => Number(r.netSalary ?? 0),
+      sortable: true,
+      filterType: 'numberRange',
+      minWidth: 115,
+      render: (r) => (
+        <span className="font-mono text-xs font-semibold tabular-nums whitespace-nowrap text-emerald-700 dark:text-emerald-400">
+          {fmtCurrency(r.netSalary)}
+        </span>
+      ),
+    },
+    {
+      id: 'status',
+      label: 'Status',
+      accessor: (r) => r.status,
+      sortable: true,
+      filterType: 'select',
+      filterOptions: sortByNameAsc(['APPROVED', 'DRAFT', 'PAID', 'PENDING'], fmtEnum).map((st) => ({
+        value: st,
+        label: fmtEnum(st),
+      })),
+      render: (r) => (
+        <Badge tone={r.status === 'PAID' ? 'emerald' : r.status === 'APPROVED' ? 'blue' : 'amber'}>
+          {fmtEnum(r.status)}
+        </Badge>
+      ),
+    },
+  ], [departments, periods]);
+
+  const rowActions: MasterRowAction<any>[] = [
+    {
+      id: 'approve',
+      label: 'Approve',
+      icon: <CheckCircle2 className="h-3.5 w-3.5" />,
+      variant: 'primary',
+      hidden: (p) => p.status !== 'DRAFT' && p.status !== 'PENDING',
+      onClick: (p) => statusMut.mutate({ id: p.id, status: 'APPROVED' }),
+    },
+    {
+      id: 'paid',
+      label: 'Mark Paid',
+      icon: <CreditCard className="h-3.5 w-3.5" />,
+      variant: 'primary',
+      hidden: (p) => p.status !== 'APPROVED',
+      onClick: (p) => statusMut.mutate({ id: p.id, status: 'PAID' }),
+    },
+    {
+      id: 'payslip',
+      label: 'Payslip PDF',
+      icon: <FileText className="h-3.5 w-3.5" />,
+      onClick: (p) =>
+        downloadAuthFile(
+          `/api/payroll/${p.id}/payslip`,
+          `payslip-${p.employee?.employeeCode ?? p.id}-${p.year}-${p.month}.pdf`,
+        ),
+    },
+  ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Payroll</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Payroll</h1>
+          <p className="text-sm text-slate-500">
             Generate monthly payroll runs with overtime &amp; deductions, approve payouts, download payslips, and export bank CSV.
           </p>
         </div>
-        <div className="flex gap-2">
-          <Button
-            variant="secondary"
-            onClick={() => downloadAuthFile('/api/payroll/export/bank-csv', 'payroll-bank-export.csv')}
-          >
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => downloadAuthFile('/api/payroll/export/bank-csv', 'payroll-bank-export.csv')}>
             <Download className="h-4 w-4" /> Bank CSV
           </Button>
           <Button onClick={() => setOpen(true)}>
@@ -124,175 +264,133 @@ export function PayrollPage() {
         </div>
       </div>
 
-      {/* KPI Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Gross Payroll</p>
-          <p className="text-xl font-bold text-slate-900 dark:text-slate-100 mt-1">{fmtCurrency(totals.gross)}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5">{filtered.length} {filtered.length === 1 ? 'payslip' : 'payslips'} shown</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-emerald-600">Net Payable</p>
-          <p className="text-xl font-bold text-emerald-600 mt-1">{fmtCurrency(totals.net)}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5">After tax &amp; PF deductions</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-blue-600">Overtime &amp; Allowances</p>
-          <p className="text-xl font-bold text-blue-600 mt-1">{fmtCurrency(totals.allowances + totals.overtime)}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5">OT: {fmtCurrency(totals.overtime)}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-rose-600">Total Deductions</p>
-          <p className="text-xl font-bold text-rose-600 mt-1">{fmtCurrency(totals.deductions)}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5">Tax: {fmtCurrency(totals.tax)} · PF: {fmtCurrency(totals.pf)}</p>
-        </Card>
+      {/* Pastel KPI Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          tone="sky"
+          title="Gross Payroll"
+          value={fmtCurrency(totals.gross)}
+          icon={Banknote}
+          meta={`Base ${fmtCurrency(totals.base, 0)}`}
+          subtitle={`${fmtPlural(items.length, 'payslip')} across ${fmtPlural(periods.length, 'period')}`}
+          loading={isLoading}
+        />
+
+        <KpiCard
+          tone="aqua"
+          title="Net Payable"
+          value={fmtCurrency(totals.net)}
+          icon={CheckCircle2}
+          progress={items.length > 0 ? Math.round((totals.paidCount / items.length) * 100) : 0}
+          progressLabel={`${items.length > 0 ? Math.round((totals.paidCount / items.length) * 100) : 0}% disbursed (${totals.paidCount} paid)`}
+          subtitle={totals.approvedCount > 0 ? `${totals.approvedCount} approved · ${totals.pendingCount} draft` : 'After tax & PF'}
+          loading={isLoading}
+        />
+
+        <KpiCard
+          tone="lime"
+          title="Overtime & Allowances"
+          value={fmtCurrency(totals.allowances + totals.overtime)}
+          icon={TrendingUp}
+          meta={`OT ${fmtCurrency(totals.overtime)} · Allow. ${fmtCurrency(totals.allowances)}`}
+          subtitle={totals.gross > 0 ? `${Math.round(((totals.allowances + totals.overtime) / totals.gross) * 100)}% of gross payroll` : 'Earnings supplement'}
+          loading={isLoading}
+        />
+
+        <KpiCard
+          tone="butter"
+          title="Total Deductions"
+          value={fmtCurrency(totals.deductions)}
+          icon={MinusCircle}
+          progress={totals.gross > 0 ? Math.round((totals.deductions / totals.gross) * 100) : 0}
+          progressLabel={`${totals.gross > 0 ? Math.round((totals.deductions / totals.gross) * 100) : 0}% effective deduction`}
+          subtitle={`Tax ${fmtCurrency(totals.tax)} · PF ${fmtCurrency(totals.pf)}`}
+          trendIcon="down"
+          loading={isLoading}
+        />
       </div>
 
-      {/* Filters */}
-      <Card className="p-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-          <div className="relative">
-            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-2.5" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name, code, role..."
-              className="pl-9"
-            />
-          </div>
-          <Select value={periodFilter} onChange={(e) => setPeriodFilter(e.target.value)}>
-            <option value="ALL">All Periods</option>
-            {periods.map((key) => {
-              const [y, m] = key.split('-').map(Number);
-              return <option key={key} value={key}>{formatPeriod(m, y)}</option>;
-            })}
-          </Select>
-          <Select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
-            <option value="ALL">All Departments</option>
-            {departments.map((d) => <option key={d} value={d}>{d}</option>)}
-          </Select>
-          <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-            <option value="ALL">All Statuses</option>
-            {sortByNameAsc(['APPROVED', 'DRAFT', 'PAID', 'PENDING'], fmtEnum).map((st) => (
-              <option key={st} value={st}>{fmtEnum(st)}</option>
-            ))}
-          </Select>
-        </div>
-      </Card>
-
-      <Card className="overflow-hidden">
-        <div className="overflow-x-auto">
-          {isLoading ? (
-            <p className="p-6 text-sm text-slate-500">Loading payroll...</p>
-          ) : filtered.length === 0 ? (
-            <p className="p-6 text-sm text-slate-500">No payroll records match your filters.</p>
-          ) : (
-            <table className="w-full text-xs text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase text-slate-500 bg-slate-50 dark:bg-slate-800/50">
-                  <th className="px-2 py-2">Employee</th>
-                  <th className="px-2 py-2">Role &amp; Dept</th>
-                  <th className="px-2 py-2">Period</th>
-                  <th className="px-2 py-2 text-right">Base</th>
-                  <th className="px-2 py-2 text-right">Allow.</th>
-                  <th className="px-2 py-2 text-right">OT</th>
-                  <th className="px-2 py-2 text-right">Tax+PF</th>
-                  <th className="px-2 py-2 text-right">Gross</th>
-                  <th className="px-2 py-2 text-right">Net</th>
-                  <th className="px-2 py-2">Status</th>
-                  <th className="px-2 py-2 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((p: any) => {
-                  const deductions = Number(p.taxDeduction ?? 0) + Number(p.pfDeduction ?? 0);
-                  return (
-                    <tr key={p.id} className="border-b border-slate-100 dark:border-slate-800/60 hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
-                      <td className="px-2 py-2 max-w-[115px] leading-tight">
-                        <div className="font-medium text-slate-900 dark:text-slate-100">
-                          {p.employee?.firstName} {p.employee?.lastName}
-                        </div>
-                      </td>
-                      <td className="px-2 py-2 text-[11px] max-w-[125px] leading-tight">
-                        <div className="font-medium text-slate-700 dark:text-slate-300">{p.employee?.designation ?? '—'}</div>
-                        <div className="text-slate-500">{p.employee?.department?.name ?? '—'}</div>
-                      </td>
-                      <td className="px-2 py-2 text-[11px] font-medium leading-tight">{formatPeriod(p.month, p.year)}</td>
-                      <td className="px-2 py-2 text-right tabular-nums whitespace-nowrap text-slate-700 dark:text-slate-300">{fmtCurrency(p.baseSalary)}</td>
-                      <td className="px-2 py-2 text-right tabular-nums whitespace-nowrap text-slate-700 dark:text-slate-300">{fmtCurrency(p.allowances)}</td>
-                      <td className="px-2 py-2 text-right tabular-nums whitespace-nowrap text-blue-600">{fmtCurrency(p.overtimePay)}</td>
-                      <td className="px-2 py-2 text-right tabular-nums whitespace-nowrap text-rose-600" title={`Tax: ${fmtCurrency(p.taxDeduction)} | PF: ${fmtCurrency(p.pfDeduction)}`}>
-                        -{fmtCurrency(deductions)}
-                      </td>
-                      <td className="px-2 py-2 text-right tabular-nums whitespace-nowrap font-medium">{fmtCurrency(p.grossSalary)}</td>
-                      <td className="px-2 py-2 text-right tabular-nums whitespace-nowrap font-semibold text-emerald-700 dark:text-emerald-400">
-                        {fmtCurrency(p.netSalary)}
-                      </td>
-                      <td className="px-2 py-2 whitespace-nowrap">
-                        <Badge tone={p.status === 'PAID' ? 'emerald' : p.status === 'APPROVED' ? 'blue' : 'amber'}>
-                          {fmtEnum(p.status)}
-                        </Badge>
-                      </td>
-                      <td className="px-2 py-2">
-                        <div className="flex items-center justify-end gap-1 flex-nowrap">
-                          {(p.status === 'DRAFT' || p.status === 'PENDING') && (
-                            <Button
-                              variant="secondary"
-                              className="px-1.5 py-1 text-[11px] border-emerald-300 text-emerald-700 hover:bg-emerald-50 whitespace-nowrap"
-                              disabled={statusMut.isPending}
-                              onClick={() => statusMut.mutate({ id: p.id, status: 'APPROVED' })}
-                            >
-                              <CheckCircle2 className="h-3 w-3" /> Approve
-                            </Button>
-                          )}
-                          {p.status === 'APPROVED' && (
-                            <Button
-                              variant="secondary"
-                              title="Mark Paid"
-                              className="px-1.5 py-1 text-[11px] border-emerald-300 text-emerald-700 hover:bg-emerald-50 whitespace-nowrap"
-                              disabled={statusMut.isPending}
-                              onClick={() => statusMut.mutate({ id: p.id, status: 'PAID' })}
-                            >
-                              <CreditCard className="h-3 w-3" /> Paid
-                            </Button>
-                          )}
-                          <Button
-                            variant="secondary"
-                            title="Payslip PDF"
-                            className="px-1.5 py-1 text-[11px] whitespace-nowrap"
-                            onClick={() =>
-                              downloadAuthFile(
-                                `/api/payroll/${p.id}/payslip`,
-                                `payslip-${p.employee?.employeeCode ?? p.id}-${p.year}-${p.month}.pdf`,
-                              )
-                            }
-                          >
-                            <FileText className="h-3 w-3" /> PDF
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-              <tfoot>
-                <tr className="border-t-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 font-semibold text-xs">
-                  <td colSpan={3} className="px-2 py-2.5 text-slate-700 dark:text-slate-200">
-                    Totals ({filtered.length} record{filtered.length === 1 ? '' : 's'})
-                  </td>
-                  <td className="px-2 py-2.5 text-right tabular-nums whitespace-nowrap">{fmtCurrency(totals.base)}</td>
-                  <td className="px-2 py-2.5 text-right tabular-nums whitespace-nowrap">{fmtCurrency(totals.allowances)}</td>
-                  <td className="px-2 py-2.5 text-right tabular-nums whitespace-nowrap text-blue-600">{fmtCurrency(totals.overtime)}</td>
-                  <td className="px-2 py-2.5 text-right tabular-nums whitespace-nowrap text-rose-600">-{fmtCurrency(totals.deductions)}</td>
-                  <td className="px-2 py-2.5 text-right tabular-nums whitespace-nowrap">{fmtCurrency(totals.gross)}</td>
-                  <td className="px-2 py-2.5 text-right tabular-nums whitespace-nowrap text-emerald-700 dark:text-emerald-400">{fmtCurrency(totals.net)}</td>
-                  <td colSpan={2} />
-                </tr>
-              </tfoot>
-            </table>
-          )}
-        </div>
-      </Card>
+      <MasterTable
+        tableId="payroll-runs"
+        data={items}
+        columns={columns}
+        loading={isLoading}
+        error={error ? (error as Error).message : null}
+        onRetry={() => refetch()}
+        searchPlaceholder="Search employee name, code, designation, department..."
+        searchFields={(p) =>
+          [p.employee?.firstName, p.employee?.lastName, p.employee?.employeeCode, p.employee?.designation, p.employee?.department?.name]
+            .filter(Boolean).join(' ')
+        }
+        rowActions={rowActions}
+        pageSizeOptions={[15, 25, 50, 100]}
+        defaultPageSize={15}
+        initialSort={[{ id: 'period', dir: 'desc' }]}
+        itemLabel={['payslip', 'payslips']}
+        exportFilename="evercare-payroll"
+        emptyTitle="No payroll records found"
+        emptyDescription="Generate monthly payroll or adjust your filters."
+        drawerTitle={(p) => `Payslip — ${p.employee?.firstName ?? ''} ${p.employee?.lastName ?? ''} (${formatPeriod(p.month, p.year)})`}
+        renderDrawer={(p, close) => {
+          const ded = Number(p.taxDeduction ?? 0) + Number(p.pfDeduction ?? 0);
+          return (
+            <div className="space-y-4 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">
+                    {p.employee?.firstName} {p.employee?.lastName}
+                  </p>
+                  <p className="text-xs text-slate-500">{p.employee?.designation ?? '—'} · {p.employee?.department?.name ?? '—'}</p>
+                </div>
+                <Badge tone={p.status === 'PAID' ? 'emerald' : p.status === 'APPROVED' ? 'blue' : 'amber'}>
+                  {fmtEnum(p.status)}
+                </Badge>
+              </div>
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3.5 text-xs space-y-1.5">
+                <p className="font-semibold uppercase text-slate-500 mb-1">Earnings</p>
+                <div className="flex justify-between"><span>Base Salary</span><span className="font-mono tabular-nums">{fmtCurrency(p.baseSalary)}</span></div>
+                <div className="flex justify-between"><span>Allowances</span><span className="font-mono tabular-nums">{fmtCurrency(p.allowances)}</span></div>
+                <div className="flex justify-between text-blue-600"><span>Overtime Pay</span><span className="font-mono tabular-nums">{fmtCurrency(p.overtimePay)}</span></div>
+                <div className="flex justify-between font-semibold pt-1 border-t border-[#232A3F]/12 dark:border-[#EEF0F6]/12">
+                  <span>Gross Salary</span><span className="font-mono tabular-nums">{fmtCurrency(p.grossSalary)}</span>
+                </div>
+              </div>
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3.5 text-xs space-y-1.5">
+                <p className="font-semibold uppercase text-slate-500 mb-1">Deductions</p>
+                <div className="flex justify-between text-rose-600"><span>Tax Deduction</span><span className="font-mono tabular-nums">-{fmtCurrency(p.taxDeduction)}</span></div>
+                <div className="flex justify-between text-rose-600"><span>Provident Fund (PF)</span><span className="font-mono tabular-nums">-{fmtCurrency(p.pfDeduction)}</span></div>
+                <div className="flex justify-between font-bold text-sm pt-1.5 border-t border-[#232A3F]/12 dark:border-[#EEF0F6]/12">
+                  <span>Net Payable (Total -{fmtCurrency(ded)})</span>
+                  <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400">{fmtCurrency(p.netSalary)}</span>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2 pt-2">
+                <Button
+                  variant="secondary"
+                  onClick={() =>
+                    downloadAuthFile(
+                      `/api/payroll/${p.id}/payslip`,
+                      `payslip-${p.employee?.employeeCode ?? p.id}-${p.year}-${p.month}.pdf`,
+                    )
+                  }
+                >
+                  <FileText className="h-4 w-4" /> Payslip PDF
+                </Button>
+                {(p.status === 'DRAFT' || p.status === 'PENDING') && (
+                  <Button onClick={() => { statusMut.mutate({ id: p.id, status: 'APPROVED' }); close(); }}>
+                    <CheckCircle2 className="h-4 w-4" /> Approve
+                  </Button>
+                )}
+                {p.status === 'APPROVED' && (
+                  <Button onClick={() => { statusMut.mutate({ id: p.id, status: 'PAID' }); close(); }}>
+                    <CreditCard className="h-4 w-4" /> Mark Paid
+                  </Button>
+                )}
+              </div>
+            </div>
+          );
+        }}
+      />
 
       {open && (
         <QuickModal title="Generate Monthly Payroll" onClose={() => setOpen(false)}>

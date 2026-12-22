@@ -3,10 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Bell,
-  CalendarPlus,
+  Mail,
   Moon,
   Search,
-  Siren,
+  Settings,
   Sun,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
@@ -74,9 +74,19 @@ export function TopBar() {
   });
 
   const unreadCount: number = useMemo(() => {
+    if (typeof notifData?.summary?.unread === 'number') return notifData.summary.unread;
     if (typeof notifData?.summary?.unreadCount === 'number') return notifData.summary.unreadCount;
     const list: any[] = notifData?.notifications ?? [];
     return list.filter((n) => !n.isRead && !n.readAt).length;
+  }, [notifData]);
+
+  const unreadMailCount: number = useMemo(() => {
+    const list: any[] = notifData?.notifications ?? [];
+    const unreadNotices = list.filter(
+      (n) => !n.isRead && !n.readAt && ['Approvals', 'HR', 'Billing', 'System'].includes(n.category),
+    ).length;
+    const announcements = Number(notifData?.summary?.announcementsCount ?? notifData?.announcements?.length ?? 0);
+    return unreadNotices > 0 ? unreadNotices : announcements;
   }, [notifData]);
 
   const formattedDate = now.toLocaleDateString('en-US', {
@@ -87,6 +97,7 @@ export function TopBar() {
   });
 
   const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform);
+  const fullName = `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() || 'Super User';
 
   return (
     <>
@@ -140,62 +151,83 @@ export function TopBar() {
             </div>
           </div>
 
-          {/* Right Actions: Theme, Emergency, Notifications, New Appointment, Avatar */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Right Actions: Search, Notifications, Messages, Theme, Settings, Squircle Profile Avatar */}
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <button
               type="button"
-              onClick={toggleDarkMode}
-              aria-label={darkMode ? 'Switch to light theme' : 'Switch to dark theme'}
-              title={darkMode ? 'Light theme' : 'Dark theme'}
-              className="h-11 w-11 rounded-full bg-[#FFFFFF] dark:bg-[#1D2334] border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 flex items-center justify-center text-[#232A3F] dark:text-[#EEF0F6] hover:bg-[#7FD1C3] hover:text-[#232A3F] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7FD1C3]"
+              onClick={() => openUniversalSearch('')}
+              aria-label="Search"
+              title={`Search (${isMac ? '⌘K' : 'Ctrl+K'})`}
+              className="h-11 w-11 rounded-full bg-[#FFFFFF] dark:bg-[#1D2334] border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 flex items-center justify-center text-[#232A3F] dark:text-[#EEF0F6] hover:bg-[#7FD1C3]/25 hover:border-[#7FD1C3] transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7FD1C3]"
             >
-              {darkMode ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigate('/emergency')}
-              className="inline-flex items-center gap-2 rounded-full bg-rose-600 hover:bg-rose-700 text-white px-3.5 py-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
-            >
-              <Siren className="h-5 w-5 shrink-0" />
-              <span className="hidden sm:inline">Emergency</span>
+              <Search className="h-[19px] w-[19px]" strokeWidth={1.9} />
             </button>
 
             <button
               type="button"
               onClick={() => navigate('/notifications')}
               aria-label={`Notifications (${unreadCount} unread)`}
-              title="Notifications"
-              className="relative h-11 w-11 rounded-full bg-[#FFFFFF] dark:bg-[#1D2334] border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 flex items-center justify-center text-[#232A3F] dark:text-[#EEF0F6] hover:bg-[#7FD1C3] hover:text-[#232A3F] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7FD1C3]"
+              title={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
+              className="relative h-11 w-11 rounded-full bg-[#FFFFFF] dark:bg-[#1D2334] border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 flex items-center justify-center text-[#232A3F] dark:text-[#EEF0F6] hover:bg-[#7FD1C3]/25 hover:border-[#7FD1C3] transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7FD1C3]"
             >
-              <Bell className="h-5 w-5" />
+              <Bell className="h-[19px] w-[19px]" strokeWidth={1.9} />
               {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold tabular-nums flex items-center justify-center">
-                  {unreadCount > 99 ? '99+' : unreadCount}
-                </span>
+                <span
+                  className="absolute top-0.5 right-0.5 h-2.5 w-2.5 rounded-full bg-[#B91C1C] ring-2 ring-[#F6F3EC] dark:ring-[#141824]"
+                  aria-hidden="true"
+                />
               )}
             </button>
 
             <button
               type="button"
-              onClick={() => navigate('/appointments?new=1')}
-              className="inline-flex items-center gap-2 rounded-full bg-[#7FD1C3] hover:bg-[#6BC4B5] text-[#232A3F] px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[44px] shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#232A3F]"
+              onClick={() => navigate('/notifications')}
+              aria-label={`Messages (${unreadMailCount} unread)`}
+              title={unreadMailCount > 0 ? `Messages & Notices (${unreadMailCount})` : 'Messages & Notices'}
+              className="relative h-11 w-11 rounded-full bg-[#FFFFFF] dark:bg-[#1D2334] border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 flex items-center justify-center text-[#232A3F] dark:text-[#EEF0F6] hover:bg-[#7FD1C3]/25 hover:border-[#7FD1C3] transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7FD1C3]"
             >
-              <CalendarPlus className="h-5 w-5 shrink-0" />
-              <span className="hidden lg:inline">New Appointment</span>
+              <Mail className="h-[19px] w-[19px]" strokeWidth={1.9} />
+              {unreadMailCount > 0 && (
+                <span
+                  className="absolute top-0.5 right-0.5 h-2.5 w-2.5 rounded-full bg-[#B91C1C] ring-2 ring-[#F6F3EC] dark:ring-[#141824]"
+                  aria-hidden="true"
+                />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleDarkMode}
+              aria-label={darkMode ? 'Switch to light theme' : 'Switch to dark theme'}
+              title={darkMode ? 'Switch to light theme' : 'Switch to dark theme'}
+              className="h-11 w-11 rounded-full bg-[#FFFFFF] dark:bg-[#1D2334] border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 flex items-center justify-center text-[#232A3F] dark:text-[#EEF0F6] hover:bg-[#7FD1C3]/25 hover:border-[#7FD1C3] transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7FD1C3]"
+            >
+              {darkMode ? <Moon className="h-[19px] w-[19px]" strokeWidth={1.9} /> : <Sun className="h-[19px] w-[19px]" strokeWidth={1.9} />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate('/settings')}
+              aria-label="Settings"
+              title="Settings"
+              className="hidden sm:flex h-11 w-11 rounded-full bg-[#FFFFFF] dark:bg-[#1D2334] border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 items-center justify-center text-[#232A3F] dark:text-[#EEF0F6] hover:bg-[#7FD1C3]/25 hover:border-[#7FD1C3] transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7FD1C3]"
+            >
+              <Settings className="h-[19px] w-[19px]" strokeWidth={1.9} />
             </button>
 
             <button
               type="button"
               onClick={() => navigate('/profile')}
               aria-label="Open profile"
-              title={`${user?.firstName ?? 'Super'} ${user?.lastName ?? 'User'}`}
-              className="rounded-full p-0.5 hover:ring-2 hover:ring-[#7FD1C3] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7FD1C3] shrink-0"
+              title={fullName}
+              className="h-11 w-11 rounded-[16px] overflow-hidden border border-[#232A3F]/12 dark:border-[#EEF0F6]/15 bg-[#FFFFFF] dark:bg-[#1D2334] hover:ring-2 hover:ring-[#7FD1C3] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7FD1C3] shrink-0"
             >
               <Avatar
                 src={user?.avatarUrl}
-                name={`${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() || 'Super User'}
+                name={fullName}
                 size="md"
+                shape="rounded"
+                className="!w-full !h-full !rounded-[15px] !border-0"
               />
             </button>
           </div>

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
+  CheckCircle2,
   Fuel,
   Navigation,
   Plus,
@@ -10,7 +11,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard, buildSeriesFromDates } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { fmtCurrency, fmtDateOnly, fmtDateTime, fmtEnum, sortByNameAsc } from '../../lib/utils';
 
@@ -99,8 +101,8 @@ export function TransportPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Transport &amp; Fleet</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Transport &amp; Fleet</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Non-ambulance hospital fleet: supply vans, staff shuttles, mobile clinics, trip logs, and service alerts.
           </p>
         </div>
@@ -118,48 +120,82 @@ export function TransportPage() {
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Total Fleet</p>
-          <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100 mt-1">{summary.total ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5">Non-ambulance units</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Available</p>
-          <p className="text-2xl font-bold tabular-nums text-emerald-600 mt-1">{summary.available ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5">{summary.inUse ?? 0} currently in use</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Active Trips</p>
-          <p className="text-2xl font-bold tabular-nums text-blue-600 mt-1">{summary.activeTrips ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5">{trips.length} total logged</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Service Alerts</p>
-          <p className={`text-2xl font-bold tabular-nums mt-1 ${(summary.serviceAlerts ?? 0) > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-            {summary.serviceAlerts ?? 0}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5">{summary.maintenance ?? 0} in workshop</p>
-        </Card>
-        <Card className="p-4 col-span-2 lg:col-span-1">
-          <p className="text-xs font-medium text-slate-500">Fuel &amp; Maint. Spend</p>
-          <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100 mt-1">
-            {fmtCurrency((summary.totalFuelCost ?? 0) + (summary.totalMaintCost ?? 0))}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5">Fuel {fmtCurrency(summary.totalFuelCost ?? 0)}</p>
-        </Card>
-      </div>
+      {(() => {
+        const totalUnits = summary.total ?? 0;
+        const availableUnits = summary.available ?? 0;
+        const availPct = totalUnits > 0 ? Math.round((availableUnits / totalUnits) * 100) : 0;
+        const alertCount = summary.serviceAlerts ?? 0;
+        const totalSpend = (summary.totalFuelCost ?? 0) + (summary.totalMaintCost ?? 0);
+        return (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+            <KpiCard
+              tone="sky"
+              title="Total Fleet"
+              value={totalUnits}
+              icon={Truck}
+              subtitle="Non-ambulance units"
+              trendIcon="none"
+              loading={isLoading}
+              onClick={() => { setTab('fleet'); setStatusFilter('ALL'); }}
+            />
+            <KpiCard
+              tone="aqua"
+              title="Available"
+              value={availableUnits}
+              icon={CheckCircle2}
+              subtitle={`${summary.inUse ?? 0} currently in use`}
+              progress={totalUnits > 0 ? availPct : undefined}
+              progressLabel={totalUnits > 0 ? `${availPct}% ready` : undefined}
+              trendIcon="up"
+              loading={isLoading}
+              onClick={() => { setTab('fleet'); setStatusFilter(statusFilter === 'AVAILABLE' ? 'ALL' : 'AVAILABLE'); }}
+            />
+            <KpiCard
+              tone="lime"
+              title="Active Trips"
+              value={summary.activeTrips ?? 0}
+              icon={Navigation}
+              subtitle={`${trips.length} total logged`}
+              sparkData={buildSeriesFromDates(trips, (t) => t.departureAt)}
+              trendIcon="activity"
+              loading={isLoading}
+              onClick={() => setTab('trips')}
+            />
+            <KpiCard
+              tone="butter"
+              title="Service Alerts"
+              value={alertCount}
+              icon={AlertTriangle}
+              subtitle={`${summary.maintenance ?? 0} in workshop`}
+              badge={alertCount > 0 ? { tone: 'warning', label: 'Service Due' } : { tone: 'ok', label: 'Fleet OK' }}
+              trendIcon="none"
+              loading={isLoading}
+              onClick={() => { setTab('fleet'); setStatusFilter('MAINTENANCE'); }}
+            />
+            <KpiCard
+              tone="sky"
+              title="Fuel & Maint. Spend"
+              value={fmtCurrency(totalSpend)}
+              icon={Fuel}
+              subtitle={`Fuel ${fmtCurrency(summary.totalFuelCost ?? 0)}`}
+              trendIcon="activity"
+              loading={isLoading}
+              onClick={() => setTab('fuel')}
+            />
+          </div>
+        );
+      })()}
 
       {/* Tabs & Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800/80">
+        <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#F6F3EC] dark:bg-[#141824] border border-[#232A3F]/8 dark:border-[#EEF0F6]/8">
           {([['fleet', `Fleet (${vehicles.length})`], ['trips', `Trip Logs (${trips.length})`], ['fuel', `Fuel & Maint. (${fuelLogs.length})`]] as const).map(([k, label]) => (
             <button
               key={k}
               type="button"
               onClick={() => setTab(k)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap shrink-0 ${
-                tab === k ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-400'
+              className={`px-3 py-1.5 text-xs font-semibold rounded-full transition whitespace-nowrap shrink-0 ${
+                tab === k ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm' : 'text-slate-600 dark:text-slate-400'
               }`}
             >
               {label}
@@ -184,12 +220,12 @@ export function TransportPage() {
       </div>
 
       {isLoading ? (
-        <Card className="p-10 text-center text-sm text-slate-500">Loading fleet records...</Card>
+        <Card className="overflow-hidden"><TableSkeleton rows={5} cols={5} /></Card>
       ) : tab === 'fleet' ? (
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-500 uppercase">
+              <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-xs text-slate-500 uppercase">
                 <tr>
                   <th className="text-left px-3.5 py-3 font-medium">Vehicle</th>
                   <th className="text-left px-3.5 py-3 font-medium">Driver &amp; Route</th>
@@ -199,11 +235,11 @@ export function TransportPage() {
                   <th className="text-right px-3.5 py-3 font-medium">Update</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                 {filteredVehicles.map((v) => (
-                  <tr key={v.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                  <tr key={v.id} className="hover:bg-[#F6F3EC]/60 dark:hover:bg-[#252D42]/60">
                     <td className="px-3.5 py-3 whitespace-nowrap">
-                      <p className="font-semibold text-slate-900 dark:text-slate-100 font-mono text-xs">{v.plateNumber}</p>
+                      <p className="font-semibold text-[#232A3F] dark:text-[#EEF0F6] font-mono text-xs">{v.plateNumber}</p>
                       <p className="text-xs text-slate-500">{v.type} · {v.capacity}</p>
                     </td>
                     <td className="px-3.5 py-3 text-xs">
@@ -212,7 +248,7 @@ export function TransportPage() {
                     </td>
                     <td className="px-3.5 py-3 whitespace-nowrap text-xs tabular-nums">
                       <div className="flex items-center gap-2">
-                        <div className="w-16 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                        <div className="w-16 h-2 rounded-full bg-[#F6F3EC] dark:bg-[#141824] overflow-hidden">
                           <div className={`h-full rounded-full ${v.fuelLevelPct < 40 ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{ width: `${v.fuelLevelPct}%` }} />
                         </div>
                         <span>{v.fuelLevelPct}%</span>
@@ -246,7 +282,7 @@ export function TransportPage() {
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-500 uppercase">
+              <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-xs text-slate-500 uppercase">
                 <tr>
                   <th className="text-left px-3.5 py-3 font-medium">Vehicle &amp; Driver</th>
                   <th className="text-left px-3.5 py-3 font-medium">Purpose &amp; Route</th>
@@ -256,15 +292,15 @@ export function TransportPage() {
                   <th className="text-right px-3.5 py-3 font-medium">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                 {trips.map((t) => (
-                  <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                  <tr key={t.id} className="hover:bg-[#F6F3EC]/60 dark:hover:bg-[#252D42]/60">
                     <td className="px-3.5 py-3 whitespace-nowrap text-xs">
-                      <p className="font-mono font-semibold text-slate-900 dark:text-slate-100">{t.plateNumber}</p>
+                      <p className="font-mono font-semibold text-[#232A3F] dark:text-[#EEF0F6]">{t.plateNumber}</p>
                       <p className="text-slate-500">{t.driverName} · {t.vehicleType}</p>
                     </td>
                     <td className="px-3.5 py-3 text-xs">
-                      <p className="font-medium text-slate-900 dark:text-slate-100">{t.purpose}</p>
+                      <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">{t.purpose}</p>
                       <p className="text-slate-500">{t.origin} → {t.destination}</p>
                     </td>
                     <td className="px-3.5 py-3 whitespace-nowrap text-xs tabular-nums text-slate-600 dark:text-slate-400">{fmtDateTime(t.departureAt)}</td>
@@ -289,7 +325,7 @@ export function TransportPage() {
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-500 uppercase">
+              <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-xs text-slate-500 uppercase">
                 <tr>
                   <th className="text-left px-3.5 py-3 font-medium">Vehicle</th>
                   <th className="text-left px-3.5 py-3 font-medium">Type</th>
@@ -299,9 +335,9 @@ export function TransportPage() {
                   <th className="text-left px-3.5 py-3 font-medium">Date</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                 {fuelLogs.map((l) => (
-                  <tr key={l.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                  <tr key={l.id} className="hover:bg-[#F6F3EC]/60 dark:hover:bg-[#252D42]/60">
                     <td className="px-3.5 py-3 font-mono text-xs font-semibold whitespace-nowrap">{l.plateNumber}</td>
                     <td className="px-3.5 py-3 whitespace-nowrap">
                       <Badge tone={l.entryType === 'FUEL' ? 'blue' : 'amber'}>{fmtEnum(l.entryType)}</Badge>

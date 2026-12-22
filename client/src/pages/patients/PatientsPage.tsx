@@ -5,7 +5,9 @@ import { toast } from 'sonner';
 import {
   AlertTriangle,
   Archive,
+  BedDouble,
   CalendarPlus,
+  Droplets,
   Edit3,
   Eye,
   FileText,
@@ -14,11 +16,14 @@ import {
   Plus,
   RotateCcw,
   ShieldCheck,
+  Users,
+  Wallet,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { fmtCurrency, fmtDateOnly, fmtEnum, fmtPlural, sortByNameAsc } from '../../lib/utils';
 import { BLOOD_GROUPS, GUARDIAN_RELATIONS } from '../../lib/options';
 import { Badge, Button, Input, Select, Skeleton } from '../../components/ui/Primitives';
+import { KpiCard, buildSeriesFromDates } from '../../components/ui/KpiCard';
 import { QuickModal, downloadAuthFile } from '../../components/ui/QuickModal';
 import { Avatar } from '../../components/ui/Avatar';
 import { PhotoUploader } from '../../components/ui/PhotoUploader';
@@ -418,6 +423,18 @@ export function PatientsPage() {
     return { depts, docs, cities };
   }, [rows]);
 
+  const patientKpis = useMemo(() => {
+    const total = rows.length;
+    const activeCount = rows.filter((r) => !r.deletedAt && r.isActive !== false).length;
+    const admitted = rows.filter((r) => r.isAdmitted).length;
+    const withDues = rows.filter((r) => Number(r.dueAmount ?? 0) > 0).length;
+    const totalDue = rows.reduce((sum, r) => sum + Number(r.dueAmount ?? 0), 0);
+    const bloodGroups = new Set(rows.map((r) => r.bloodGroup).filter(Boolean)).size;
+    const withBlood = rows.filter((r) => Boolean(r.bloodGroup)).length;
+    const spark = buildSeriesFromDates(rows, (r) => r.lastVisitAt ?? r.dateOfBirth);
+    return { total, activeCount, admitted, withDues, totalDue, bloodGroups, withBlood, spark };
+  }, [rows]);
+
   const openAdd = () => {
     setEditing(null);
     setErr('');
@@ -767,6 +784,56 @@ export function PatientsPage() {
 
   return (
     <div className="space-y-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          title="Total Patients"
+          value={patientKpis.total}
+          icon={Users}
+          tone="sky"
+          loading={isLoading}
+          subtitle={`${patientKpis.activeCount} active profiles`}
+          meta={includeArchived ? 'Including archived records' : undefined}
+          sparkData={patientKpis.spark}
+          trendIcon="up"
+        />
+        <KpiCard
+          title="Admitted Inpatients"
+          value={patientKpis.admitted}
+          icon={BedDouble}
+          tone="aqua"
+          loading={isLoading}
+          subtitle={
+            patientKpis.total > 0
+              ? `${Math.round((patientKpis.admitted / patientKpis.total) * 100)}% currently in bed`
+              : 'No active inpatients'
+          }
+          progress={patientKpis.total > 0 ? Math.round((patientKpis.admitted / patientKpis.total) * 100) : 0}
+          badge={patientKpis.admitted > 0 ? { tone: 'info', label: 'IPD Active' } : undefined}
+          trendIcon="activity"
+          onClick={() => navigate('/admissions')}
+        />
+        <KpiCard
+          title="Outstanding Dues"
+          value={fmtCurrency(patientKpis.totalDue)}
+          icon={Wallet}
+          tone="butter"
+          loading={isLoading}
+          subtitle={`Across ${fmtPlural(patientKpis.withDues, 'patient', 'patients')}`}
+          badge={patientKpis.withDues > 0 ? { tone: 'warning', label: 'Pending AR' } : { tone: 'ok', label: 'All Clear' }}
+          trendIcon="none"
+          onClick={() => navigate('/billing')}
+        />
+        <KpiCard
+          title="Blood Profiles"
+          value={patientKpis.withBlood}
+          icon={Droplets}
+          tone="lime"
+          loading={isLoading}
+          subtitle={`${fmtPlural(patientKpis.bloodGroups, 'blood group', 'blood groups')} tracked`}
+          progress={patientKpis.total > 0 ? Math.round((patientKpis.withBlood / patientKpis.total) * 100) : 0}
+          trendIcon="none"
+        />
+      </div>
       <MasterTable<PatientRow>
         tableId="patients"
         title="Patients"
@@ -787,7 +854,7 @@ export function PatientsPage() {
           <PatientDetailDrawer patient={p} onEdit={openEdit} onClose={close} />
         )}
         initialSort={[{ id: 'name', dir: 'asc' }]}
-        pageSizeOptions={[25, 50, 100]}
+        pageSizeOptions={[15, 25, 50, 100]}
         defaultPageSize={25}
         exportFilename="evercare-patients"
         itemLabel={['patient', 'patients']}

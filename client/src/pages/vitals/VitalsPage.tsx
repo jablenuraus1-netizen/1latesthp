@@ -5,12 +5,13 @@ import {
   CheckCircle2,
   HeartPulse,
   Plus,
-  Search,
   Thermometer,
   Wind,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Button, Input, Select } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
+import { MasterColumn, MasterTable } from '../../components/ui/MasterTable';
 import { QuickModal } from '../../components/ui/QuickModal';
 
 interface VitalSampleRecord {
@@ -129,7 +130,12 @@ const INITIAL_VITALS: VitalSampleRecord[] = [
   },
 ];
 
-function computeNewsStatus(bpSys: number, hr: number, spo2: number, temp: number): { news2: number; status: 'NORMAL' | 'WARNING' | 'CRITICAL' } {
+function computeNewsStatus(
+  bpSys: number,
+  hr: number,
+  spo2: number,
+  temp: number,
+): { news2: number; status: 'NORMAL' | 'WARNING' | 'CRITICAL' } {
   let score = 0;
   if (bpSys <= 90 || bpSys >= 220) score += 3;
   else if (bpSys <= 100) score += 2;
@@ -143,10 +149,30 @@ function computeNewsStatus(bpSys: number, hr: number, spo2: number, temp: number
   return { news2: score, status };
 }
 
+function StatusChip({ status }: { status: VitalSampleRecord['status'] }) {
+  if (status === 'CRITICAL') {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-200 px-2.5 py-1 text-xs font-semibold">
+        <AlertTriangle className="h-3.5 w-3.5" /> Critical
+      </span>
+    );
+  }
+  if (status === 'WARNING') {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FBEBB5] text-[#232A3F] px-2.5 py-1 text-xs font-semibold">
+        <AlertTriangle className="h-3.5 w-3.5 text-amber-700" /> Warning
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#CDEFE8] text-[#232A3F] px-2.5 py-1 text-xs font-semibold">
+      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" /> Normal
+    </span>
+  );
+}
+
 export function VitalsPage() {
   const [records, setRecords] = useState<VitalSampleRecord[]>(INITIAL_VITALS);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'NORMAL' | 'WARNING' | 'CRITICAL'>('ALL');
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState({
     patientName: '',
@@ -159,15 +185,6 @@ export function VitalsPage() {
     respRate: '16',
     recordedBy: 'Nurse Tasnim Akter',
   });
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return records.filter((r) => {
-      if (statusFilter !== 'ALL' && r.status !== statusFilter) return false;
-      if (!q) return true;
-      return `${r.patientCode} ${r.patientName} ${r.wardBed} ${r.recordedBy}`.toLowerCase().includes(q);
-    });
-  }, [records, search, statusFilter]);
 
   const counts = useMemo(
     () => ({
@@ -215,8 +232,137 @@ export function VitalsPage() {
     toast.success(`Vitals charted for ${next.patientName} (NEWS2 ${news2})`);
   };
 
+  const columns: MasterColumn<VitalSampleRecord>[] = useMemo(
+    () => [
+      {
+        id: 'patientName',
+        label: 'Patient',
+        mobilePrimary: true,
+        accessor: (r) => r.patientName,
+        sortable: true,
+        filterType: 'text',
+        minWidth: 170,
+        render: (r) => (
+          <div>
+            <p className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">{r.patientName}</p>
+            <p className="text-[11px] font-mono opacity-60">{r.patientCode}</p>
+          </div>
+        ),
+      },
+      {
+        id: 'wardBed',
+        label: 'Location',
+        mobileSecondary: true,
+        accessor: (r) => r.wardBed,
+        sortable: true,
+        filterType: 'text',
+        minWidth: 160,
+      },
+      {
+        id: 'bp',
+        label: 'BP (mmHg)',
+        accessor: (r) => `${r.bpSystolic}/${r.bpDiastolic}`,
+        sortValue: (r) => r.bpSystolic,
+        sortable: true,
+        align: 'right',
+        width: 110,
+        render: (r) => <span className="font-mono font-medium">{r.bpSystolic}/{r.bpDiastolic}</span>,
+      },
+      {
+        id: 'heartRate',
+        label: 'HR (bpm)',
+        accessor: (r) => r.heartRate,
+        sortValue: (r) => r.heartRate,
+        sortable: true,
+        filterType: 'numberRange',
+        align: 'right',
+        width: 95,
+        render: (r) => <span className="font-mono">{r.heartRate}</span>,
+      },
+      {
+        id: 'spo2',
+        label: 'SpO₂',
+        accessor: (r) => r.spo2,
+        sortValue: (r) => r.spo2,
+        sortable: true,
+        filterType: 'numberRange',
+        align: 'right',
+        width: 95,
+        render: (r) => (
+          <span className="inline-flex items-center gap-1 font-mono">
+            <Wind className="h-3.5 w-3.5 opacity-60" />
+            {r.spo2}%
+          </span>
+        ),
+      },
+      {
+        id: 'temperatureC',
+        label: 'Temp',
+        accessor: (r) => r.temperatureC,
+        sortValue: (r) => r.temperatureC,
+        sortable: true,
+        align: 'right',
+        width: 95,
+        render: (r) => (
+          <span className="inline-flex items-center gap-1 font-mono">
+            <Thermometer className="h-3.5 w-3.5 opacity-60" />
+            {r.temperatureC.toFixed(1)}°C
+          </span>
+        ),
+      },
+      {
+        id: 'respRate',
+        label: 'RR',
+        accessor: (r) => r.respRate,
+        sortValue: (r) => r.respRate,
+        sortable: true,
+        align: 'right',
+        width: 75,
+        render: (r) => <span className="font-mono">{r.respRate}</span>,
+      },
+      {
+        id: 'news2',
+        label: 'NEWS2',
+        accessor: (r) => r.news2,
+        sortValue: (r) => r.news2,
+        sortable: true,
+        filterType: 'numberRange',
+        align: 'right',
+        width: 90,
+        render: (r) => <span className="font-mono font-bold">{r.news2}</span>,
+      },
+      {
+        id: 'status',
+        label: 'Status',
+        accessor: (r) => (r.status === 'CRITICAL' ? 'Critical' : r.status === 'WARNING' ? 'Warning' : 'Normal'),
+        sortable: true,
+        filterType: 'select',
+        filterOptions: [
+          { value: 'Critical', label: 'Critical' },
+          { value: 'Warning', label: 'Warning' },
+          { value: 'Normal', label: 'Normal' },
+        ],
+        width: 130,
+        render: (r) => <StatusChip status={r.status} />,
+      },
+      {
+        id: 'recordedAt',
+        label: 'Recorded',
+        accessor: (r) => `${r.recordedAt} · ${r.recordedBy}`,
+        minWidth: 160,
+        render: (r) => (
+          <div className="text-xs">
+            <div>{r.recordedAt}</div>
+            <div className="opacity-60">{r.recordedBy}</div>
+          </div>
+        ),
+      },
+    ],
+    [],
+  );
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#232A3F] dark:text-[#EEF0F6]">
@@ -227,153 +373,113 @@ export function VitalsPage() {
           </p>
         </div>
         <Button onClick={() => setModalOpen(true)}>
-          <Plus className="h-5 w-5" /> Record Vitals
+          <Plus className="h-4 w-4" /> Record Vitals
         </Button>
       </div>
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-[20px] bg-[#CFE5F8] text-[#232A3F] p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wide opacity-75">Total Readings</span>
-            <Activity className="h-5 w-5" />
-          </div>
-          <p className="text-3xl font-bold tabular-nums mt-2">{counts.total}</p>
-          <p className="text-xs opacity-75 mt-1">Active ward &amp; ICU charts</p>
-        </div>
-
-        <div className="rounded-[20px] bg-[#CDEFE8] text-[#232A3F] p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wide opacity-75">Stable (NEWS2 0–3)</span>
-            <CheckCircle2 className="h-5 w-5" />
-          </div>
-          <p className="text-3xl font-bold tabular-nums mt-2">{counts.normal}</p>
-          <p className="text-xs opacity-75 mt-1">Nominal parameters</p>
-        </div>
-
-        <div className="rounded-[20px] bg-[#FBEBB5] text-[#232A3F] p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wide opacity-75">Watch (NEWS2 4–6)</span>
-            <AlertTriangle className="h-5 w-5 text-amber-700" />
-          </div>
-          <p className="text-3xl font-bold tabular-nums mt-2">{counts.warning}</p>
-          <p className="text-xs opacity-75 mt-1">Repeat check q1h</p>
-        </div>
-
-        <div className="rounded-[20px] bg-rose-100 dark:bg-rose-950/60 text-rose-900 dark:text-rose-100 border border-rose-200 dark:border-rose-800 p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wide">Critical (NEWS2 ≥7)</span>
-            <HeartPulse className="h-5 w-5 text-rose-600 dark:text-rose-400" />
-          </div>
-          <p className="text-3xl font-bold tabular-nums mt-2">{counts.critical}</p>
-          <p className="text-xs opacity-80 mt-1">Immediate clinician escalation</p>
-        </div>
+        <KpiCard
+          title="Total Readings"
+          value={counts.total}
+          icon={Activity}
+          tone="sky"
+          sparkData={records.map((r) => r.news2)}
+          meta="NEWS2 trend (latest)"
+          subtitle="Active ward & ICU charts"
+        />
+        <KpiCard
+          title="Stable (NEWS2 0–3)"
+          value={counts.normal}
+          icon={CheckCircle2}
+          tone="aqua"
+          progress={counts.total > 0 ? Math.round((counts.normal / counts.total) * 100) : 0}
+          progressLabel={`${counts.total > 0 ? Math.round((counts.normal / counts.total) * 100) : 0}% nominal`}
+          subtitle="Routine q4h observation"
+          badge={{ tone: 'ok', label: 'Stable' }}
+        />
+        <KpiCard
+          title="Watch (NEWS2 4–6)"
+          value={counts.warning}
+          icon={AlertTriangle}
+          tone="butter"
+          progress={counts.total > 0 ? Math.round((counts.warning / counts.total) * 100) : 0}
+          progressLabel="Repeat check q1h"
+          subtitle="Clinical review recommended"
+          badge={counts.warning > 0 ? { tone: 'warning', label: 'Monitor' } : null}
+          trendIcon="activity"
+        />
+        <KpiCard
+          title="Critical (NEWS2 ≥7)"
+          value={counts.critical}
+          icon={HeartPulse}
+          tone="lime"
+          subtitle="Immediate clinician escalation"
+          meta={counts.critical > 0 ? 'Rapid response required' : 'No critical patients'}
+          badge={counts.critical > 0 ? { tone: 'critical', label: 'Escalate' } : { tone: 'ok', label: 'Clear' }}
+          trendIcon="activity"
+        />
       </div>
 
-      {/* Filters & List */}
-      <Card className="p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="relative flex-1 min-w-[220px] max-w-sm">
-            <Search className="h-5 w-5 text-[#232A3F]/45 dark:text-[#EEF0F6]/45 absolute left-3.5 top-2.5" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search patient, ward, bed, nurse..."
-              className="pl-11"
-            />
+      <MasterTable
+        tableId="vitals"
+        data={records}
+        columns={columns}
+        searchPlaceholder="Search patient, ward, bed, nurse..."
+        searchFields={(r) => `${r.patientCode} ${r.patientName} ${r.wardBed} ${r.recordedBy} ${r.status}`}
+        initialSort={[{ id: 'news2', dir: 'desc' }]}
+        itemLabel={['reading', 'readings']}
+        exportFilename="evercare-vitals"
+        drawerTitle={(r) => `Vitals — ${r.patientName}`}
+        renderDrawer={(r) => (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <StatusChip status={r.status} />
+              <span className="font-mono text-xs opacity-65">{r.patientCode}</span>
+            </div>
+            <div className="rounded-[16px] bg-[#F6F3EC] dark:bg-[#141824] p-4 grid grid-cols-2 gap-3 text-sm tabular-nums">
+              <div>
+                <p className="text-[11px] uppercase opacity-60">Blood Pressure</p>
+                <p className="font-mono font-bold text-lg">{r.bpSystolic}/{r.bpDiastolic}</p>
+              </div>
+              <div>
+                <p className="text-[11px] uppercase opacity-60">Heart Rate</p>
+                <p className="font-mono font-bold text-lg">{r.heartRate} bpm</p>
+              </div>
+              <div>
+                <p className="text-[11px] uppercase opacity-60">SpO₂</p>
+                <p className="font-mono font-bold text-lg">{r.spo2}%</p>
+              </div>
+              <div>
+                <p className="text-[11px] uppercase opacity-60">Temperature</p>
+                <p className="font-mono font-bold text-lg">{r.temperatureC.toFixed(1)}°C</p>
+              </div>
+              <div>
+                <p className="text-[11px] uppercase opacity-60">Resp Rate</p>
+                <p className="font-mono font-bold text-lg">{r.respRate}/min</p>
+              </div>
+              <div>
+                <p className="text-[11px] uppercase opacity-60">NEWS2 Score</p>
+                <p className="font-mono font-bold text-lg">{r.news2}</p>
+              </div>
+            </div>
+            <div className="rounded-[14px] border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 p-3 text-xs space-y-1">
+              <div className="flex justify-between">
+                <span className="opacity-60">Location</span>
+                <span className="font-semibold">{r.wardBed}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="opacity-60">Recorded By</span>
+                <span className="font-medium">{r.recordedBy}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="opacity-60">Recorded</span>
+                <span className="font-medium">{r.recordedAt}</span>
+              </div>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {(['ALL', 'CRITICAL', 'WARNING', 'NORMAL'] as const).map((st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => setStatusFilter(st)}
-                className={`rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-                  statusFilter === st
-                    ? 'bg-[#7FD1C3] text-[#232A3F]'
-                    : 'bg-[#F6F3EC] dark:bg-[#141824] text-[#232A3F]/75 dark:text-[#EEF0F6]/75 hover:bg-[#232A3F]/10'
-                }`}
-              >
-                {st === 'ALL' ? 'All Readings' : st === 'CRITICAL' ? 'Critical' : st === 'WARNING' ? 'Warning' : 'Normal'}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left border-collapse">
-            <thead>
-              <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs font-semibold text-[#232A3F]/60 dark:text-[#EEF0F6]/60">
-                <th className="py-3 px-3">Patient</th>
-                <th className="py-3 px-3">Location</th>
-                <th className="py-3 px-3 text-right">BP (mmHg)</th>
-                <th className="py-3 px-3 text-right">HR (bpm)</th>
-                <th className="py-3 px-3 text-right">SpO₂</th>
-                <th className="py-3 px-3 text-right">Temp</th>
-                <th className="py-3 px-3 text-right">RR</th>
-                <th className="py-3 px-3 text-right">NEWS2</th>
-                <th className="py-3 px-3">Status</th>
-                <th className="py-3 px-3">Recorded</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8 tabular-nums">
-              {filtered.map((r) => (
-                <tr key={r.id} className="hover:bg-[#F6F3EC]/60 dark:hover:bg-[#141824]/50 transition-colors">
-                  <td className="py-3 px-3">
-                    <div className="font-semibold">{r.patientName}</div>
-                    <div className="text-xs font-mono text-[#232A3F]/55 dark:text-[#EEF0F6]/55">{r.patientCode}</div>
-                  </td>
-                  <td className="py-3 px-3 text-xs">{r.wardBed}</td>
-                  <td className="py-3 px-3 text-right font-mono font-medium">
-                    {r.bpSystolic}/{r.bpDiastolic}
-                  </td>
-                  <td className="py-3 px-3 text-right font-mono">{r.heartRate}</td>
-                  <td className="py-3 px-3 text-right font-mono">
-                    <span className="inline-flex items-center gap-1">
-                      <Wind className="h-3.5 w-3.5 opacity-60" />
-                      {r.spo2}%
-                    </span>
-                  </td>
-                  <td className="py-3 px-3 text-right font-mono">
-                    <span className="inline-flex items-center gap-1">
-                      <Thermometer className="h-3.5 w-3.5 opacity-60" />
-                      {r.temperatureC.toFixed(1)}°C
-                    </span>
-                  </td>
-                  <td className="py-3 px-3 text-right font-mono">{r.respRate}</td>
-                  <td className="py-3 px-3 text-right font-mono font-bold">{r.news2}</td>
-                  <td className="py-3 px-3">
-                    {r.status === 'CRITICAL' ? (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-200 px-2.5 py-1 text-xs font-semibold">
-                        <AlertTriangle className="h-3.5 w-3.5" /> Critical
-                      </span>
-                    ) : r.status === 'WARNING' ? (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FBEBB5] text-[#232A3F] px-2.5 py-1 text-xs font-semibold">
-                        <AlertTriangle className="h-3.5 w-3.5 text-amber-700" /> Warning
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#CDEFE8] text-[#232A3F] px-2.5 py-1 text-xs font-semibold">
-                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" /> Normal
-                      </span>
-                    )}
-                  </td>
-                  <td className="py-3 px-3 text-xs">
-                    <div>{r.recordedAt}</div>
-                    <div className="text-[#232A3F]/55 dark:text-[#EEF0F6]/55">{r.recordedBy}</div>
-                  </td>
-                </tr>
-              ))}
-              {filtered.length === 0 && (
-                <tr>
-                  <td colSpan={10} className="py-10 text-center text-sm text-[#232A3F]/55 dark:text-[#EEF0F6]/55">
-                    No vital readings match your filters.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+        )}
+      />
 
       {modalOpen && (
         <QuickModal title="Record Patient Vitals" onClose={() => setModalOpen(false)}>
@@ -390,10 +496,7 @@ export function VitalsPage() {
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1">Ward / Bed</label>
-                <Input
-                  value={form.wardBed}
-                  onChange={(e) => setForm({ ...form, wardBed: e.target.value })}
-                />
+                <Input value={form.wardBed} onChange={(e) => setForm({ ...form, wardBed: e.target.value })} />
               </div>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -432,7 +535,9 @@ export function VitalsPage() {
               </Select>
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>
+              <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
+                Cancel
+              </Button>
               <Button type="submit">Save Reading</Button>
             </div>
           </form>

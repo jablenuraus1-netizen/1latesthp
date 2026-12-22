@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, Plus, Search, Trash2 } from 'lucide-react';
+import { Activity, Calendar, CheckCircle2, Plus, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard, buildSeriesFromDates } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 import { fmtDateTime, fmtEnum, sortByNameAsc } from '../../lib/utils';
@@ -144,8 +145,8 @@ export function PhysioPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Physiotherapy &amp; Rehab</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Physiotherapy &amp; Rehab</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Staff-linked therapists, VAS pain tracking, ROM metrics, session progress, attendance status, and home exercise plans.
           </p>
         </div>
@@ -155,11 +156,53 @@ export function PhysioPage() {
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="p-4"><p className="text-xs font-medium text-slate-500">Total Sessions</p><p className="text-2xl font-bold mt-1">{rows.length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-emerald-600">Attended</p><p className="text-2xl font-bold text-emerald-600 mt-1">{rows.filter((r) => r.attendanceStatus === 'ATTENDED').length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-blue-600">Scheduled</p><p className="text-2xl font-bold text-blue-600 mt-1">{rows.filter((r) => r.attendanceStatus === 'SCHEDULED').length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-teal-600">Avg VAS Pain Drop</p><p className="text-2xl font-bold text-teal-600 mt-1">{avgDropLabel}</p><p className="text-[11px] text-slate-500">Points (0–10 scale)</p></Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          title="Total Sessions"
+          value={rows.length}
+          icon={Activity}
+          tone="sky"
+          loading={isLoading}
+          subtitle="Rehab treatments logged"
+          sparkData={buildSeriesFromDates(rows, (r: any) => r.sessionAt)}
+          trendIcon="activity"
+          onClick={() => setStatusFilter('ALL')}
+        />
+        <KpiCard
+          title="Attended"
+          value={rows.filter((r) => r.attendanceStatus === 'ATTENDED').length}
+          icon={CheckCircle2}
+          tone="lime"
+          loading={isLoading}
+          subtitle="Completed sessions"
+          progress={
+            rows.length > 0
+              ? Math.round((rows.filter((r) => r.attendanceStatus === 'ATTENDED').length / rows.length) * 100)
+              : 0
+          }
+          trendIcon="none"
+          onClick={() => setStatusFilter('ATTENDED')}
+        />
+        <KpiCard
+          title="Scheduled"
+          value={rows.filter((r) => r.attendanceStatus === 'SCHEDULED').length}
+          icon={Calendar}
+          tone="aqua"
+          loading={isLoading}
+          subtitle="Upcoming visits"
+          trendIcon="none"
+          onClick={() => setStatusFilter('SCHEDULED')}
+        />
+        <KpiCard
+          title="Avg VAS Pain Drop"
+          value={avgDropLabel}
+          icon={Activity}
+          tone="butter"
+          loading={isLoading}
+          subtitle="Points (0–10 scale)"
+          badge={rawAvgDrop !== null && rawAvgDrop > 0 ? { tone: 'ok', label: 'Improving' } : undefined}
+          trendIcon="down"
+        />
       </div>
 
       {/* Filters */}
@@ -180,11 +223,11 @@ export function PhysioPage() {
       {/* Table */}
       <Card className="overflow-x-auto">
         {isLoading ? (
-          <p className="p-6 text-sm text-slate-500">Loading physiotherapy sessions...</p>
+          <TableSkeleton rows={5} cols={5} />
         ) : (
           <table className="w-full text-xs text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase text-slate-500 bg-slate-50 dark:bg-slate-800/50">
+              <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-[10px] uppercase text-slate-500 bg-[#F6F3EC]/70 dark:bg-[#141824]/70">
                 <th className="px-2 py-2">Patient / Session</th>
                 <th className="px-2 py-2">Therapist</th>
                 <th className="px-2 py-2">Plan &amp; Outcome</th>
@@ -198,9 +241,9 @@ export function PhysioPage() {
               {filtered.map((r: any) => {
                 const drop = Number(r.vasPre ?? 0) - Number(r.vasPost ?? 0);
                 return (
-                  <tr key={r.id} className="border-b border-slate-100 dark:border-slate-800/60 align-top">
+                  <tr key={r.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60 align-top">
                     <td className="px-2 py-2 leading-tight">
-                      <div className="font-medium text-slate-900 dark:text-slate-100">{r.patientName}</div>
+                      <div className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">{r.patientName}</div>
                       <div className="text-[10px] text-slate-500 mt-0.5">
                         {fmtDateTime(r.sessionAt)} · {r.durationMin}m
                       </div>
@@ -213,7 +256,7 @@ export function PhysioPage() {
                       <div className="text-slate-500">{r.therapistDesignation}</div>
                     </td>
                     <td className="px-2 py-2 text-[11px] max-w-[170px] space-y-0.5 leading-tight">
-                      <div className="font-medium text-slate-900 dark:text-slate-100">{r.plan}</div>
+                      <div className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">{r.plan}</div>
                       <div className="text-slate-600 dark:text-slate-400">{r.outcome || 'Ongoing reassessment'}</div>
                     </td>
                     <td className="px-2 py-2 text-[11px] space-y-1 max-w-[150px] leading-tight">
@@ -321,7 +364,7 @@ export function PhysioPage() {
       {selected && (
         <QuickModal title={`Rehab Summary · ${selected.patientName}`} onClose={() => setSelected(null)}>
           <div className="space-y-2.5 text-sm">
-            <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 dark:bg-slate-800/50 rounded-lg p-3">
+            <div className="grid grid-cols-2 gap-2 text-xs bg-[#F6F3EC]/70 dark:bg-[#141824]/70 rounded-lg p-3">
               <div><span className="text-slate-500">Therapist:</span> <strong>{selected.therapistName}</strong></div>
               <div><span className="text-slate-500">Date:</span> <strong>{fmtDateTime(selected.sessionAt)}</strong></div>
               <div><span className="text-slate-500">Session:</span> <strong>{selected.sessionNumber} of {selected.totalSessions}</strong> ({selected.durationMin} min)</div>

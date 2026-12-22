@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Banknote, CheckCircle2, Code2, FileDown, FileJson, FileText, KeyRound, Pencil, Plus, QrCode, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { downloadCsvFile, fmtCurrency, fmtDateOnly, fmtEnum, sortByNameAsc } from '../../lib/utils';
 
@@ -136,7 +137,7 @@ export function TaxCompliancePage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">e-Invoicing &amp; Tax</h1>
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">e-Invoicing &amp; Tax</h1>
           <p className="text-sm text-slate-500">Dynamic quarterly VAT from Billing &amp; Invoices, IRN/UUID generation, QR previews, and XML/JSON exports.</p>
         </div>
         <div className="flex gap-2">
@@ -150,11 +151,49 @@ export function TaxCompliancePage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Card className="p-4 flex items-center gap-3"><Banknote className="h-5 w-5 text-emerald-600" /><div><p className="text-xs text-slate-500">Live Invoice VAT Total</p><p className="text-xl font-bold text-emerald-600">{fmtCurrency(totalLiveVat)}</p></div></Card>
-        <Card className="p-4 flex items-center gap-3"><CheckCircle2 className="h-5 w-5 text-teal-600" /><div><p className="text-xs text-slate-500">Filed / Paid Returns</p><p className="text-xl font-bold">{filings.filter((f) => f.status === 'FILED' || f.status === 'PAID').length}</p></div></Card>
-        <Card className="p-4 flex items-center gap-3"><KeyRound className="h-5 w-5 text-blue-600" /><div><p className="text-xs text-slate-500">IRN Generated</p><p className="text-xl font-bold">{filings.filter((f) => Boolean(f.irn)).length}</p></div></Card>
-        <Card className="p-4 flex items-center gap-3"><FileText className="h-5 w-5 text-amber-600" /><div><p className="text-xs text-slate-500">Pending Returns</p><p className="text-xl font-bold text-amber-600">{filings.filter((f) => f.status === 'PENDING').length}</p></div></Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          title="Live Invoice VAT Total"
+          value={fmtCurrency(totalLiveVat)}
+          icon={Banknote}
+          tone="lime"
+          loading={isLoading}
+          subtitle={`${summary.length} billing quarters`}
+          trendIcon="up"
+        />
+        <KpiCard
+          title="Filed / Paid Returns"
+          value={filings.filter((f) => f.status === 'FILED' || f.status === 'PAID').length}
+          icon={CheckCircle2}
+          tone="aqua"
+          loading={isLoading}
+          subtitle={`Of ${filings.length} total filings`}
+          progress={
+            filings.length > 0
+              ? Math.round((filings.filter((f) => f.status === 'FILED' || f.status === 'PAID').length / filings.length) * 100)
+              : 0
+          }
+          trendIcon="none"
+        />
+        <KpiCard
+          title="IRN Generated"
+          value={filings.filter((f) => Boolean(f.irn)).length}
+          icon={KeyRound}
+          tone="sky"
+          loading={isLoading}
+          subtitle="Signed e-invoice UUIDs"
+          trendIcon="none"
+        />
+        <KpiCard
+          title="Pending Returns"
+          value={filings.filter((f) => f.status === 'PENDING').length}
+          icon={FileText}
+          tone="butter"
+          loading={isLoading}
+          subtitle="Awaiting submission"
+          badge={filings.some((f) => f.status === 'PENDING') ? { tone: 'warning', label: 'Due' } : { tone: 'ok', label: 'Filed' }}
+          trendIcon="none"
+        />
       </div>
 
       {summary.length > 0 && (
@@ -162,7 +201,7 @@ export function TaxCompliancePage() {
           <h2 className="text-sm font-semibold">Live Quarterly VAT Calculated from Billing &amp; Invoices</h2>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
             {summary.map((q) => (
-              <div key={q.period} className="rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3">
+              <div key={q.period} className="rounded-lg bg-slate-50 dark:bg-slate-900 border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 p-3">
                 <p className="font-mono font-semibold text-slate-700 dark:text-slate-300">{q.period}</p>
                 <p className="text-base font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">{fmtCurrency(Number(q.collectedTax))}</p>
                 <p className="text-[11px] text-slate-500">{q.invoiceCount} inv • Sales {fmtCurrency(Number(q.taxableSales))}</p>
@@ -173,10 +212,10 @@ export function TaxCompliancePage() {
       )}
 
       <Card className="p-4 overflow-x-auto">
-        {isLoading ? <p className="text-sm text-slate-500 py-6 text-center">Loading tax filings...</p> : (
+        {isLoading ? <TableSkeleton rows={5} cols={5} /> : (
           <table className="w-full text-sm text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-900">
+              <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-900">
                 <th className="px-3 py-2.5">Tax Period</th>
                 <th className="px-3 py-2.5">Tax Type</th>
                 <th className="px-3 py-2.5 text-right">Amount / Live VAT</th>
@@ -187,7 +226,7 @@ export function TaxCompliancePage() {
             </thead>
             <tbody>
               {filings.map((f) => (
-                <tr key={f.id} className="border-b border-slate-100 dark:border-slate-800/70 align-top">
+                <tr key={f.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/70 align-top">
                   <td className="px-3 py-2.5 font-medium text-xs whitespace-nowrap">{f.period}</td>
                   <td className="px-3 py-2.5"><Badge tone="indigo">{fmtEnum(f.taxType)}</Badge></td>
                   <td className="px-3 py-2.5 text-right whitespace-nowrap">

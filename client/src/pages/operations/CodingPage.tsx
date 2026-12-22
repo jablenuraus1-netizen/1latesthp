@@ -17,7 +17,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 import { fmtCurrency, fmtDateOnly, fmtEnum, sortByNameAsc } from '../../lib/utils';
@@ -413,8 +414,8 @@ export function CodingPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Medical Coding &amp; DRG</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Medical Coding &amp; DRG</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Encounter ICD-10-CM &amp; CPT/ICD-10-PCS coding, MS-DRG assignment, Case Mix Index (CMI), reimbursement variance, and query tracking.
           </p>
         </div>
@@ -432,50 +433,52 @@ export function CodingPage() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-indigo-600">Case Mix Index (CMI)</p>
-            <FileCode2 className="h-4 w-4 text-indigo-600" />
-          </div>
-          <p className="text-2xl font-bold text-indigo-600 mt-1">{summary ? summary.cmi.toFixed(3) : '0.000'}</p>
-          <p className="text-[11px] text-slate-500">Avg DRG relative weight · {drgCodes.length} DRGs</p>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-emerald-600">Coding Progress</p>
-            <ClipboardCheck className="h-4 w-4 text-emerald-600" />
-          </div>
-          <p className="text-2xl font-bold text-emerald-600 mt-1">
-            {summary?.codedCount ?? 0} / {summary?.totalEncounters ?? 0}
-          </p>
-          <p className="text-[11px] text-slate-500">{summary?.uncodedCount ?? 0} un-coded · {summary?.inReviewCount ?? 0} in review</p>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-slate-500">Expected vs Actual</p>
-            <Wallet className="h-4 w-4 text-slate-500" />
-          </div>
-          <p className="text-lg font-bold mt-1">
-            {fmtCurrency(summary?.totalActual ?? 0)}
-            <span className="text-xs font-normal text-slate-500"> / {fmtCurrency(summary?.totalExpected ?? 0)}</span>
-          </p>
-          <p className={`text-[11px] font-medium ${(summary?.netVariance ?? 0) < 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
-            Variance: {(summary?.netVariance ?? 0) >= 0 ? '+' : ''}{fmtCurrency(summary?.netVariance ?? 0)}
-          </p>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-rose-600">Queries &amp; Rejections</p>
-            <MessageSquareWarning className="h-4 w-4 text-rose-600" />
-          </div>
-          <p className="text-2xl font-bold text-rose-600 mt-1">{summary?.openQueries ?? 0}</p>
-          <p className="text-[11px] text-slate-500">Open physician queries / denials</p>
-        </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          title="Case Mix Index (CMI)"
+          value={summary ? summary.cmi.toFixed(3) : '0.000'}
+          icon={FileCode2}
+          tone="sky"
+          subtitle={`Avg DRG weight · ${drgCodes.length} DRGs`}
+          onClick={() => setTab('DRG')}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Coding Progress"
+          value={`${summary?.codedCount ?? 0} / ${summary?.totalEncounters ?? 0}`}
+          icon={ClipboardCheck}
+          tone="aqua"
+          subtitle={`${summary?.uncodedCount ?? 0} un-coded · ${summary?.inReviewCount ?? 0} in review`}
+          progress={summary?.totalEncounters ? Math.round(((summary?.codedCount ?? 0) / summary.totalEncounters) * 100) : 0}
+          onClick={() => setTab('ENCOUNTERS')}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Actual vs Expected"
+          value={fmtCurrency(summary?.totalActual ?? 0)}
+          icon={Wallet}
+          tone="lime"
+          subtitle={`Expected ${fmtCurrency(summary?.totalExpected ?? 0)} · Var ${(summary?.netVariance ?? 0) >= 0 ? '+' : ''}${fmtCurrency(summary?.netVariance ?? 0)}`}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Queries & Rejections"
+          value={summary?.openQueries ?? 0}
+          icon={MessageSquareWarning}
+          tone="butter"
+          subtitle="Open physician queries / denials"
+          badge={
+            (summary?.openQueries ?? 0) > 0
+              ? { tone: 'warning', label: 'Action Needed' }
+              : { tone: 'ok', label: 'Clear' }
+          }
+          onClick={() => { setTab('ENCOUNTERS'); setAlertFilter('HAS_OPEN_QUERY'); setPage(1); }}
+          loading={isLoading}
+        />
       </div>
 
       {/* Sub-tabs */}
-      <div className="flex gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
+      <div className="flex gap-2 border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 pb-2">
         <Button variant={tab === 'ENCOUNTERS' ? 'primary' : 'secondary'} onClick={() => setTab('ENCOUNTERS')}>
           Encounter Coding Workbench ({encounters.length})
         </Button>
@@ -514,12 +517,12 @@ export function CodingPage() {
 
           <Card className="overflow-x-auto">
             {isLoading ? (
-              <p className="p-6 text-sm text-slate-500">Loading coding encounters...</p>
+              <TableSkeleton rows={5} cols={5} />
             ) : (
               <>
                 <table className="w-full text-xs text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase text-slate-500 bg-slate-50 dark:bg-slate-800/50">
+                    <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-[10px] uppercase text-slate-500 bg-[#F6F3EC]/70 dark:bg-[#141824]/70">
                       <th className="px-2 py-2 cursor-pointer select-none" onClick={() => toggleSort('admittedAt')}>
                         <span className="inline-flex items-center gap-1">Encounter <ArrowUpDown className="h-3 w-3" /></span>
                       </th>
@@ -543,13 +546,13 @@ export function CodingPage() {
                     {paged.map((enc) => {
                       const nextStep = NEXT_STATUS[enc.status];
                       return (
-                        <tr key={enc.id} className="border-b border-slate-100 dark:border-slate-800/60 align-top hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                        <tr key={enc.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60 align-top hover:bg-[#F6F3EC]/50 dark:hover:bg-[#252D42]/50">
                           <td className="px-2 py-2 whitespace-nowrap">
-                            <div className="font-semibold text-xs text-slate-900 dark:text-slate-100">{fmtDateOnly(enc.admittedAt)}</div>
+                            <div className="font-semibold text-xs text-[#232A3F] dark:text-[#EEF0F6]">{fmtDateOnly(enc.admittedAt)}</div>
                             <div className="text-[11px] text-slate-500 mt-0.5 truncate max-w-[115px]">{enc.attendingDoctor}</div>
                           </td>
                           <td className="px-2 py-2 max-w-[125px]">
-                            <div className="font-semibold text-slate-900 dark:text-slate-100">{enc.patientName}</div>
+                            <div className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">{enc.patientName}</div>
                             <div className="text-[11px] text-slate-500 truncate">{enc.bedLabel}</div>
                           </td>
                           <td className="px-2 py-2 text-[11px] max-w-[190px] space-y-1">
@@ -564,7 +567,7 @@ export function CodingPage() {
                             {(enc.secondaryIcd10s ?? []).length > 0 && (
                               <div className="flex flex-wrap gap-1">
                                 {enc.secondaryIcd10s.map((s: any) => (
-                                  <span key={s.code} title={s.description} className="rounded bg-slate-100 dark:bg-slate-800 px-1 py-0.5 font-mono text-[10px]">
+                                  <span key={s.code} title={s.description} className="rounded bg-[#F6F3EC] dark:bg-[#141824] px-1 py-0.5 font-mono text-[10px]">
                                     +{s.code}
                                   </span>
                                 ))}
@@ -583,7 +586,7 @@ export function CodingPage() {
                           <td className="px-2 py-2 text-[11px] max-w-[115px]">
                             {enc.drgCode ? (
                               <>
-                                <div className="font-mono font-bold text-slate-900 dark:text-slate-100">{enc.drgCode}</div>
+                                <div className="font-mono font-bold text-[#232A3F] dark:text-[#EEF0F6]">{enc.drgCode}</div>
                                 <div className="text-[10px] text-slate-500 truncate" title={enc.drgDescription}>{enc.drgDescription}</div>
                                 <div className="text-[10px] font-mono text-indigo-600">Wt {Number(enc.drgWeight).toFixed(2)}</div>
                               </>
@@ -643,7 +646,7 @@ export function CodingPage() {
                 </table>
 
                 {/* Pagination */}
-                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-t border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs text-slate-500">
                   <span>
                     Showing {filtered.length === 0 ? 0 : (page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, filtered.length)} of {filtered.length} encounters
                   </span>
@@ -662,7 +665,7 @@ export function CodingPage() {
         <Card className="overflow-x-auto">
           <table className="w-full text-sm text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-800/50">
+              <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500 bg-[#F6F3EC]/70 dark:bg-[#141824]/70">
                 <th className="px-4 py-2.5">DRG Code</th>
                 <th className="px-4 py-2.5">Clinical Description</th>
                 <th className="px-4 py-2.5">Relative Weight</th>
@@ -674,7 +677,7 @@ export function CodingPage() {
             </thead>
             <tbody>
               {drgCodes.map((d) => (
-                <tr key={d.id} className="border-b border-slate-100 dark:border-slate-800/60">
+                <tr key={d.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60">
                   <td className="px-4 py-3 font-mono font-bold text-emerald-700 dark:text-emerald-400">{d.code}</td>
                   <td className="px-4 py-3 font-medium">{d.description}</td>
                   <td className="px-4 py-3 font-mono"><Badge tone="indigo">{Number(d.weight).toFixed(2)}</Badge></td>
@@ -729,9 +732,9 @@ export function CodingPage() {
                 />
               </div>
             ) : (
-              <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-3 flex flex-wrap justify-between gap-2 text-xs">
+              <div className="rounded-lg bg-[#F6F3EC]/70 dark:bg-[#141824]/70 p-3 flex flex-wrap justify-between gap-2 text-xs">
                 <div>
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">{editingEnc.patientName}</span>
+                  <span className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">{editingEnc.patientName}</span>
                   <div className="text-slate-500">{editingEnc.bedLabel} · Admitted {fmtDateOnly(editingEnc.admittedAt)}</div>
                 </div>
                 <Badge tone={STATUS_TONE[editingEnc.status] ?? 'neutral'}>{fmtEnum(editingEnc.status)}</Badge>
@@ -785,7 +788,7 @@ export function CodingPage() {
                 />
                 <div className="flex flex-wrap gap-1 min-h-[24px]">
                   {encForm.secondaryIcd10s.map((s) => (
-                    <span key={s.code} className="inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[11px] font-mono">
+                    <span key={s.code} className="inline-flex items-center gap-1 rounded-full bg-[#F6F3EC] dark:bg-[#141824] px-2 py-0.5 text-[11px] font-mono">
                       {s.code}
                       <button type="button" onClick={() => setEncForm((f) => ({ ...f, secondaryIcd10s: f.secondaryIcd10s.filter((x) => x.code !== s.code) }))}>
                         <X className="h-3 w-3 text-slate-400 hover:text-rose-500" />
@@ -867,7 +870,7 @@ export function CodingPage() {
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+            <div className="flex justify-end gap-2 pt-3 border-t border-[#232A3F]/10 dark:border-[#EEF0F6]/10">
               <Button type="button" variant="secondary" onClick={() => setEncModalOpen(false)}>Cancel</Button>
               <Button type="submit" disabled={saveEncMut.isPending}>
                 {saveEncMut.isPending ? 'Saving...' : 'Save Encounter Coding'}
@@ -885,7 +888,7 @@ export function CodingPage() {
           size="lg"
         >
           <div className="space-y-4">
-            <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-3 text-xs flex justify-between items-center">
+            <div className="rounded-lg bg-[#F6F3EC]/70 dark:bg-[#141824]/70 p-3 text-xs flex justify-between items-center">
               <div>
                 <span className="font-semibold">{queryTarget.patientName}</span> · DRG: {queryTarget.drgCode || 'Unassigned'}
               </div>
@@ -897,7 +900,7 @@ export function CodingPage() {
                 <p className="text-xs text-slate-500 text-center py-3">No queries or payer rejections logged on this encounter.</p>
               ) : (
                 (queryTarget.queries ?? []).map((q: any) => (
-                  <div key={q.id} className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 text-xs space-y-1">
+                  <div key={q.id} className="rounded-2xl border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 p-3 text-xs space-y-1">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
                         <Badge tone={QUERY_TONE[q.status] ?? 'amber'}>{fmtEnum(q.status)}</Badge>
@@ -914,7 +917,7 @@ export function CodingPage() {
                         </Button>
                       )}
                     </div>
-                    <div className="font-medium text-slate-900 dark:text-slate-100">{q.reason}</div>
+                    <div className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">{q.reason}</div>
                     <div className="text-slate-500">
                       Target: {q.targetRole} · Raised by: {q.raisedBy}
                       {q.resolutionNote ? ` · Resolution: ${q.resolutionNote}` : ''}
@@ -925,7 +928,7 @@ export function CodingPage() {
             </div>
 
             <form
-              className="border-t border-slate-200 dark:border-slate-800 pt-3 space-y-2.5"
+              className="border-t border-[#232A3F]/10 dark:border-[#EEF0F6]/10 pt-3 space-y-2.5"
               onSubmit={(e) => { e.preventDefault(); addQueryMut.mutate(); }}
             >
               <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Log Coding Query / Payer Rejection</div>

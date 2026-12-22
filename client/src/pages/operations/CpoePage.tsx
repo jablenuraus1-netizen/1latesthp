@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2, ClipboardList, Layers, Plus, Search, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ClipboardList, Clock, Layers, Plus, Search, ShieldAlert, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 import { fmtDateTime, fmtEnum, sortByNameAsc } from '../../lib/utils';
@@ -145,8 +146,8 @@ export function CpoePage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">CPOE Orders</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">CPOE Orders</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Unified Computerized Physician Order Entry across Lab, Radiology, Medication, Nursing &amp; Diet with order sets and safety alerts.
           </p>
         </div>
@@ -156,11 +157,52 @@ export function CpoePage() {
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="p-4"><p className="text-xs font-medium text-slate-500">Total Active Orders</p><p className="text-2xl font-bold mt-1">{orders.length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-rose-600">STAT Priority</p><p className="text-2xl font-bold text-rose-600 mt-1">{orders.filter((o) => o.priority === 'STAT').length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-amber-600">Pending Sign-Off</p><p className="text-2xl font-bold text-amber-600 mt-1">{orders.filter((o) => o.status === 'PENDING').length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-orange-600">Safety / Duplicate Alerts</p><p className="text-2xl font-bold text-orange-600 mt-1">{alertCount}</p></Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          title="Total Active Orders"
+          value={orders.length}
+          icon={ClipboardList}
+          tone="sky"
+          subtitle={`${orderSets.length} order set templates`}
+          onClick={() => { setPrioFilter('ALL'); setStatusFilter('ALL'); setTypeFilter('ALL'); setPage(1); }}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="STAT Priority"
+          value={orders.filter((o) => o.priority === 'STAT').length}
+          icon={ShieldAlert}
+          tone="butter"
+          subtitle="Immediate execution"
+          badge={
+            orders.filter((o) => o.priority === 'STAT').length > 0
+              ? { tone: 'critical', label: 'STAT' }
+              : { tone: 'ok', label: 'None' }
+          }
+          onClick={() => { setPrioFilter(prioFilter === 'STAT' ? 'ALL' : 'STAT'); setPage(1); }}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Pending Sign-Off"
+          value={orders.filter((o) => o.status === 'PENDING').length}
+          icon={Clock}
+          tone="aqua"
+          subtitle="Awaiting physician verification"
+          onClick={() => { setStatusFilter(statusFilter === 'PENDING' ? 'ALL' : 'PENDING'); setPage(1); }}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Safety / Duplicate Alerts"
+          value={alertCount}
+          icon={AlertTriangle}
+          tone="lime"
+          subtitle="CDSS order checks"
+          badge={
+            alertCount > 0
+              ? { tone: 'warning', label: 'Review' }
+              : { tone: 'ok', label: 'Clear' }
+          }
+          loading={isLoading}
+        />
       </div>
 
       {/* Order Sets Quick Launch */}
@@ -186,10 +228,10 @@ export function CpoePage() {
                 });
                 setOpen(true);
               }}
-              className="text-left rounded-lg border border-slate-200 dark:border-slate-700 p-3 hover:border-emerald-500 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/20 transition"
+              className="text-left rounded-lg border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 p-3 hover:border-emerald-500 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/20 transition"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-xs text-slate-900 dark:text-slate-100">{os.name}</span>
+                <span className="font-semibold text-xs text-[#232A3F] dark:text-[#EEF0F6]">{os.name}</span>
                 <Badge tone={PRIO_TONE[os.priority] ?? 'blue'}>{os.priority}</Badge>
               </div>
               <p className="text-[11px] text-slate-500 mt-1 line-clamp-2">{os.summary}</p>
@@ -207,7 +249,7 @@ export function CpoePage() {
               key={t}
               type="button"
               onClick={() => { setTypeFilter(t); setPage(1); }}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium border transition ${typeFilter === t ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50'}`}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold border transition ${typeFilter === t ? 'bg-[#7FD1C3] text-[#232A3F] border-[#7FD1C3]' : 'bg-[#FFFFFF] dark:bg-[#1D2334] border-[#232A3F]/12 dark:border-[#EEF0F6]/12 text-[#232A3F]/75 dark:text-[#EEF0F6]/75 hover:bg-[#F6F3EC] dark:hover:bg-[#252D42]'}`}
             >
               {t === 'ALL' ? 'All Orders' : t} ({count})
             </button>
@@ -245,11 +287,11 @@ export function CpoePage() {
       {/* Table */}
       <Card className="overflow-x-auto">
         {isLoading ? (
-          <p className="p-6 text-sm text-slate-500">Loading CPOE orders...</p>
+          <TableSkeleton rows={5} cols={5} />
         ) : (
           <table className="w-full text-sm text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-800/50">
+              <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500 bg-[#F6F3EC]/70 dark:bg-[#141824]/70">
                 <th className="px-3.5 py-2.5">Order Type</th>
                 <th className="px-3.5 py-2.5">Patient / Bed</th>
                 <th className="px-3.5 py-2.5">Order Summary &amp; Alerts</th>
@@ -260,7 +302,7 @@ export function CpoePage() {
             </thead>
             <tbody>
               {paged.map((o: any) => (
-                <tr key={`${o.sourceType}-${o.id}`} className="border-b border-slate-100 dark:border-slate-800/60 align-top">
+                <tr key={`${o.sourceType}-${o.id}`} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60 align-top">
                   <td className="px-3.5 py-3 whitespace-nowrap">
                     <Badge tone="neutral"><ClipboardList className="h-3 w-3 mr-1" /> {o.orderType}</Badge>
                   </td>
@@ -334,7 +376,7 @@ export function CpoePage() {
             </tbody>
           </table>
         )}
-        <div className="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
+        <div className="px-4 py-2.5 border-t border-[#232A3F]/10 dark:border-[#EEF0F6]/10 flex items-center justify-between text-xs text-slate-500">
           <span>Showing {paged.length} of {filtered.length} orders</span>
           <div className="flex gap-1.5">
             <Button variant="secondary" className="px-2.5 py-1 text-xs" disabled={page <= 1} onClick={() => setPage(page - 1)}>Prev</Button>

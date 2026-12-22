@@ -16,6 +16,7 @@ import {
 import { apiFetch } from '../../lib/api';
 import { fmtDateOnly, fmtDateTime, fmtEnum, sortByNameAsc } from '../../lib/utils';
 import { Badge, Button, Card, Input, Select, Skeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 import { Avatar } from '../../components/ui/Avatar';
@@ -219,7 +220,7 @@ export function NursePortalPage() {
               />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100 break-words">
+                  <h1 className="text-xl font-bold text-[#232A3F] dark:text-[#EEF0F6] break-words">
                     {profile.firstName} {profile.lastName}
                   </h1>
                   <Badge tone="teal">Nursing Station Portal</Badge>
@@ -274,65 +275,64 @@ export function NursePortalPage() {
       </Card>
 
       {/* 4 KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-slate-500">{t('Ward Occupancy')}</p>
-            <p className="text-2xl font-bold tabular-nums mt-1">
-              {tn(data.kpis.occupiedBeds)} <span className="text-sm font-normal text-slate-400">/ {tn(data.kpis.totalBeds)}</span>
-            </p>
-            <p className="text-xs text-slate-500 mt-0.5">{t('Beds occupied')}</p>
-          </div>
-          <div className="h-10 w-10 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 flex items-center justify-center text-emerald-600">
-            <BedDouble className="h-5 w-5" />
-          </div>
-        </Card>
-        <Card className="p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-slate-500">{t('High / Critical Acuity')}</p>
-            <p className="text-2xl font-bold tabular-nums mt-1 text-rose-600">{tn(data.kpis.criticalAcuity)}</p>
-            <p className="text-xs text-slate-500 mt-0.5">{t('Requires closer monitoring')}</p>
-          </div>
-          <div className="h-10 w-10 rounded-lg bg-rose-50 dark:bg-rose-950/60 flex items-center justify-center text-rose-600">
-            <Activity className="h-5 w-5" />
-          </div>
-        </Card>
-        <Card className="p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-slate-500">{t('MAR Doses Due')}</p>
-            <p className="text-2xl font-bold tabular-nums mt-1 text-amber-600">{tn(data.kpis.dueMedications)}</p>
-            <p className="text-xs text-slate-500 mt-0.5">{t('Scheduled this shift')}</p>
-          </div>
-          <div className="h-10 w-10 rounded-lg bg-amber-50 dark:bg-amber-950/60 flex items-center justify-center text-amber-600">
-            <Pill className="h-5 w-5" />
-          </div>
-        </Card>
-        <Card className="p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-slate-500">{t('Active Care Plans')}</p>
-            <p className="text-2xl font-bold tabular-nums mt-1">{tn(data.kpis.activeCarePlans)}</p>
-            <p className="text-xs text-slate-500 mt-0.5 tabular-nums">{t(`${data.kpis.handoversCount} SBAR notes`)}</p>
-          </div>
-          <div className="h-10 w-10 rounded-lg bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center text-blue-600">
-            <ClipboardList className="h-5 w-5" />
-          </div>
-        </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          title={t('Ward Occupancy')}
+          value={`${tn(data.kpis.occupiedBeds)} / ${tn(data.kpis.totalBeds)}`}
+          icon={BedDouble}
+          tone="sky"
+          subtitle={t('Beds occupied')}
+          progress={
+            data.kpis.totalBeds > 0
+              ? Math.round((data.kpis.occupiedBeds / data.kpis.totalBeds) * 100)
+              : 0
+          }
+          progressLabel={`${data.kpis.totalBeds > 0 ? Math.round((data.kpis.occupiedBeds / data.kpis.totalBeds) * 100) : 0}% filled`}
+          trendIcon="none"
+          onClick={() => setOccupiedOnly((v) => !v)}
+        />
+        <KpiCard
+          title={t('High / Critical Acuity')}
+          value={tn(data.kpis.criticalAcuity)}
+          icon={Activity}
+          tone="butter"
+          subtitle={t('Requires closer monitoring')}
+          badge={data.kpis.criticalAcuity > 0 ? { tone: 'critical', label: 'Monitor' } : { tone: 'ok', label: 'Stable' }}
+          trendIcon="activity"
+        />
+        <KpiCard
+          title={t('MAR Doses Due')}
+          value={tn(data.kpis.dueMedications)}
+          icon={Pill}
+          tone="aqua"
+          subtitle={t('Scheduled this shift')}
+          badge={data.kpis.dueMedications > 0 ? { tone: 'warning', label: 'Due Now' } : { tone: 'ok', label: 'Given' }}
+          trendIcon="none"
+        />
+        <KpiCard
+          title={t('Active Care Plans')}
+          value={tn(data.kpis.activeCarePlans)}
+          icon={ClipboardList}
+          tone="lime"
+          subtitle={t(`${data.kpis.handoversCount} SBAR notes`)}
+          trendIcon="none"
+        />
       </div>
 
       {/* Assigned Ward & Bed Acuity Grid */}
       <Card className="p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Assigned Ward & Bed Grid</h2>
+            <h2 className="text-sm font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Assigned Ward & Bed Grid</h2>
             <p className="text-xs text-slate-500">Real-time bed status, clinical acuity, allergies, and latest vitals</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+            <div className="flex items-center gap-1 p-1 rounded-lg bg-[#F6F3EC] dark:bg-[#141824]">
               <button
                 type="button"
                 onClick={() => setWardFilter('ALL')}
                 className={`px-3 py-1 text-xs font-medium rounded-md transition whitespace-nowrap ${
-                  wardFilter === 'ALL' ? 'bg-white dark:bg-slate-900 shadow-sm text-slate-900 dark:text-slate-100' : 'text-slate-600 dark:text-slate-400'
+                  wardFilter === 'ALL' ? 'bg-[#FFFFFF] dark:bg-[#1D2334] shadow-sm text-[#232A3F] dark:text-[#EEF0F6]' : 'text-slate-600 dark:text-slate-400'
                 }`}
               >
                 All Wards
@@ -343,7 +343,7 @@ export function NursePortalPage() {
                   type="button"
                   onClick={() => setWardFilter(w.id)}
                   className={`px-3 py-1 text-xs font-medium rounded-md transition whitespace-nowrap ${
-                    wardFilter === w.id ? 'bg-white dark:bg-slate-900 shadow-sm text-slate-900 dark:text-slate-100' : 'text-slate-600 dark:text-slate-400'
+                    wardFilter === w.id ? 'bg-[#FFFFFF] dark:bg-[#1D2334] shadow-sm text-[#232A3F] dark:text-[#EEF0F6]' : 'text-slate-600 dark:text-slate-400'
                   }`}
                 >
                   {w.name}
@@ -369,11 +369,11 @@ export function NursePortalPage() {
             return (
               <div
                 key={bed.id}
-                className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 flex flex-col justify-between gap-3 bg-white dark:bg-slate-900"
+                className="rounded-xl border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 p-3.5 flex flex-col justify-between gap-3 bg-[#FFFFFF] dark:bg-[#1D2334]"
               >
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <span className="text-xs font-bold text-slate-900 dark:text-slate-100 tabular-nums whitespace-nowrap">
+                    <span className="text-xs font-bold text-[#232A3F] dark:text-[#EEF0F6] tabular-nums whitespace-nowrap">
                       {bed.bedNumber} · <span className="font-normal text-slate-500">{bed.wardName}</span>
                     </span>
                     {bed.acuity ? (
@@ -388,7 +388,7 @@ export function NursePortalPage() {
                       <div className="flex items-center gap-2.5">
                         <Avatar src={p.photoUrl} name={`${p.firstName} ${p.lastName}`} size="sm" />
                         <div className="min-w-0">
-                          <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          <p className="text-xs font-semibold text-[#232A3F] dark:text-[#EEF0F6] truncate">
                             {p.firstName} {p.lastName}
                           </p>
                           <p className="text-[11px] text-slate-500 tabular-nums">
@@ -418,7 +418,7 @@ export function NursePortalPage() {
                 </div>
 
                 {p && (
-                  <div className="flex items-center gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center gap-2 pt-1 border-t border-[#232A3F]/8 dark:border-[#EEF0F6]/8">
                     <Button variant="secondary" className="flex-1 px-2 py-1 text-xs" onClick={() => openVitalsModal(p.id)}>
                       Vitals
                     </Button>
@@ -445,7 +445,7 @@ export function NursePortalPage() {
         <Card className="p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">MAR Due-Now & Administration</h2>
+              <h2 className="text-sm font-semibold text-[#232A3F] dark:text-[#EEF0F6]">MAR Due-Now & Administration</h2>
               <p className="text-xs text-slate-500">Scheduled medication orders ready for administration</p>
             </div>
             <Badge tone="amber">{t(`${(data.dueMedications ?? []).length} Due`)}</Badge>
@@ -456,12 +456,12 @@ export function NursePortalPage() {
               {data.dueMedications.slice(0, 6).map((due: any) => (
                 <div
                   key={due.key}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 dark:border-slate-800 p-2.5 text-xs"
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 p-2.5 text-xs"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <Avatar src={due.photoUrl} name={due.patientName} size="sm" />
                     <div className="min-w-0">
-                      <p className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                      <p className="font-semibold text-[#232A3F] dark:text-[#EEF0F6] truncate">
                         {due.medication} · <span className="font-normal text-slate-600 dark:text-slate-300">{due.dose} ({due.route})</span>
                       </p>
                       <p className="text-[11px] text-slate-500 truncate">
@@ -508,9 +508,9 @@ export function NursePortalPage() {
             </div>
           )}
 
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+          <div className="pt-2 border-t border-[#232A3F]/8 dark:border-[#EEF0F6]/8 space-y-2">
             <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">Recent MAR Entries</p>
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
               {(data.marRecords ?? []).slice(0, 5).map((m: any) => (
                 <div key={m.id} className="py-2 flex items-center justify-between gap-2 text-xs">
                   <div className="min-w-0">
@@ -537,7 +537,7 @@ export function NursePortalPage() {
         <Card className="p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Active Nursing Care Plans</h2>
+              <h2 className="text-sm font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Active Nursing Care Plans</h2>
               <p className="text-xs text-slate-500">Bedside nursing interventions and shift due tasks</p>
             </div>
             <Button
@@ -551,13 +551,13 @@ export function NursePortalPage() {
               <Plus className="h-3.5 w-3.5" /> Add Task
             </Button>
           </div>
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
             {(data.carePlans ?? []).slice(0, 8).map((cp: any) => (
               <div key={cp.id} className="py-2.5 flex items-start justify-between gap-3 text-xs">
                 <div className="flex items-start gap-2.5 min-w-0">
                   <Avatar src={cp.photoUrl} name={cp.patientName} size="sm" />
                   <div className="min-w-0">
-                    <p className="font-semibold text-slate-900 dark:text-slate-100">
+                    <p className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">
                       {cp.patientName} <span className="font-normal text-slate-500">· {cp.bedLabel}</span>
                     </p>
                     <p className="text-slate-600 dark:text-slate-300 mt-0.5">{cp.plan}</p>
@@ -586,7 +586,7 @@ export function NursePortalPage() {
         <Card className="p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">SBAR Shift Handover Notes</h2>
+              <h2 className="text-sm font-semibold text-[#232A3F] dark:text-[#EEF0F6]">SBAR Shift Handover Notes</h2>
               <p className="text-xs text-slate-500">Synced live with Nursing Station handover feed</p>
             </div>
             <Button variant="secondary" className="px-2.5 py-1 text-xs" onClick={() => setSbarOpen(true)}>
@@ -595,9 +595,9 @@ export function NursePortalPage() {
           </div>
           <div className="space-y-2.5">
             {(data.handovers ?? []).slice(0, 5).map((h: any) => (
-              <div key={h.id} className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 text-xs space-y-1">
+              <div key={h.id} className="rounded-2xl border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 p-3 text-xs space-y-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">{h.patientLabel}</span>
+                  <span className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">{h.patientLabel}</span>
                   <span className="text-[11px] text-slate-500">{h.shift} · {fmtDateTime(h.createdAt)}</span>
                 </div>
                 <p className="text-slate-700 dark:text-slate-300"><span className="font-semibold">S:</span> {h.situation}</p>
@@ -614,14 +614,14 @@ export function NursePortalPage() {
         <Card className="p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Nursing Shift Roster & Leave</h2>
+              <h2 className="text-sm font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Nursing Shift Roster & Leave</h2>
               <p className="text-xs text-slate-500">Assigned ward shifts and self-service leave balance</p>
             </div>
             <Button variant="secondary" className="px-2.5 py-1 text-xs" onClick={() => setLeaveOpen(true)}>
               Request Leave
             </Button>
           </div>
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
             {(data.shifts ?? []).slice(0, 6).map((sh: any) => (
               <div key={sh.id} className="py-2 flex items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2.5">
@@ -631,7 +631,7 @@ export function NursePortalPage() {
                     size="sm"
                   />
                   <div>
-                    <p className="font-medium text-slate-900 dark:text-slate-100">
+                    <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">
                       {sh.employee?.firstName} {sh.employee?.lastName} · <span className="font-normal text-slate-500">{sh.wardName || 'Ward'}</span>
                     </p>
                     <p className="text-[11px] text-slate-500 tabular-nums">
@@ -646,7 +646,7 @@ export function NursePortalPage() {
             ))}
           </div>
           {(data.leaveBalances ?? []).length > 0 && (
-            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#232A3F]/8 dark:border-[#EEF0F6]/8">
               {data.leaveBalances.slice(0, 3).map((lb: any) => (
                 <div key={lb.id} className="rounded-lg bg-slate-50 dark:bg-slate-800/60 p-2 text-xs">
                   <p className="text-[11px] text-slate-500">{fmtEnum(lb.leaveType)}</p>
@@ -800,7 +800,7 @@ export function NursePortalPage() {
             <label className="text-xs font-medium text-slate-600 dark:text-slate-300">Nursing Intervention / Task</label>
             <textarea
               rows={3}
-              className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
+              className="mt-1 w-full rounded-lg border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 bg-white dark:bg-slate-950 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
               placeholder="e.g., Strict I/O monitoring q4h, surgical dressing check..."
               value={careForm.plan}
               onChange={(e) => setCareForm((f) => ({ ...f, plan: e.target.value }))}

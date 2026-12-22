@@ -9,7 +9,7 @@ export function startCronJobs() {
       const count = await prisma.appointment.count({
         where: { status: 'CONFIRMED', scheduledAt: { gte: new Date(), lte: soon } },
       });
-      if (count > 0) console.log(`[CRON] ${count} upcoming appointment reminder(s) queued.`);
+      if (count > 0) console.log(`[CRON] ${count} upcoming appointment ${count === 1 ? 'reminder' : 'reminders'} queued.`);
     } catch {
       // Skip if database is not yet initialized
     }

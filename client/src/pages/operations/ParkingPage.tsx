@@ -2,7 +2,10 @@ import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Ambulance,
+  Banknote,
   Car,
+  CheckCircle2,
+  Clock,
   Download,
   Plus,
   Search,
@@ -11,7 +14,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { downloadCsvFile, fmtCurrency, fmtDateTime, fmtEnum } from '../../lib/utils';
 
@@ -119,8 +123,8 @@ export function ParkingPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Parking &amp; Gate Management</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Parking &amp; Gate Management</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Live gate and zone capacity across Staff, Visitors, Emergency, and Ambulance bays with permits, fees, and reserved slot control.
           </p>
         </div>
@@ -135,33 +139,73 @@ export function ParkingPage() {
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Total Slots</p>
-          <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100 mt-1">{summary.totalSlots ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5">Across 4 hospital zones</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Available Now</p>
-          <p className="text-2xl font-bold tabular-nums text-emerald-600 mt-1">{summary.free ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5">Open for check-in</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Occupied</p>
-          <p className="text-2xl font-bold tabular-nums text-rose-600 mt-1">{summary.occupied ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5">{summary.activePermits ?? 0} active staff permits</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Reserved Slots</p>
-          <p className="text-2xl font-bold tabular-nums text-amber-600 mt-1">{summary.reserved ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5">VIP / on-call / bay holds</p>
-        </Card>
-        <Card className="p-4 col-span-2 lg:col-span-1">
-          <p className="text-xs font-medium text-slate-500">Collected Today</p>
-          <p className="text-2xl font-bold tabular-nums text-indigo-600 mt-1">{fmtCurrency(summary.collectedToday ?? 0)}</p>
-          <p className="text-xs text-slate-500 mt-0.5">{fmtCurrency(summary.activeFees ?? 0)} open fees</p>
-        </Card>
-      </div>
+      {(() => {
+        const totalSlots = summary.totalSlots ?? 0;
+        const freeSlots = summary.free ?? 0;
+        const occSlots = summary.occupied ?? 0;
+        const resSlots = summary.reserved ?? 0;
+        const availPct = totalSlots > 0 ? Math.round((freeSlots / totalSlots) * 100) : 0;
+        const occPct = totalSlots > 0 ? Math.round((occSlots / totalSlots) * 100) : 0;
+        const zoneCount = zones.length || ZONES.length;
+        return (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+            <KpiCard
+              tone="sky"
+              title="Total Slots"
+              value={totalSlots}
+              icon={Car}
+              subtitle={`Across ${zoneCount} hospital zones`}
+              trendIcon="none"
+              loading={isLoading}
+              onClick={() => { setZoneFilter('ALL'); setStatusFilter('ALL'); }}
+            />
+            <KpiCard
+              tone="aqua"
+              title="Available Now"
+              value={freeSlots}
+              icon={CheckCircle2}
+              subtitle="Open for check-in"
+              progress={totalSlots > 0 ? availPct : undefined}
+              progressLabel={totalSlots > 0 ? `${availPct}% open` : undefined}
+              trendIcon="up"
+              loading={isLoading}
+              onClick={() => setStatusFilter(statusFilter === 'FREE' ? 'ALL' : 'FREE')}
+            />
+            <KpiCard
+              tone="butter"
+              title="Occupied"
+              value={occSlots}
+              icon={ShieldCheck}
+              subtitle={`${summary.activePermits ?? 0} active staff ${summary.activePermits === 1 ? 'permit' : 'permits'}`}
+              progress={totalSlots > 0 ? occPct : undefined}
+              progressLabel={totalSlots > 0 ? `${occPct}% utilized` : undefined}
+              badge={occPct >= 85 ? { tone: 'warning', label: 'Near Full' } : undefined}
+              trendIcon="activity"
+              loading={isLoading}
+              onClick={() => setStatusFilter(statusFilter === 'OCCUPIED' ? 'ALL' : 'OCCUPIED')}
+            />
+            <KpiCard
+              tone="lime"
+              title="Reserved Slots"
+              value={resSlots}
+              icon={Clock}
+              subtitle="VIP / on-call / bay holds"
+              trendIcon="none"
+              loading={isLoading}
+              onClick={() => setStatusFilter(statusFilter === 'RESERVED' ? 'ALL' : 'RESERVED')}
+            />
+            <KpiCard
+              tone="sky"
+              title="Collected Today"
+              value={fmtCurrency(summary.collectedToday ?? 0)}
+              icon={Banknote}
+              subtitle={`${fmtCurrency(summary.activeFees ?? 0)} open fees`}
+              trendIcon="up"
+              loading={isLoading}
+            />
+          </div>
+        );
+      })()}
 
       {/* Visual Gate / Zone Capacity Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -173,17 +217,17 @@ export function ParkingPage() {
               key={z.zone}
               type="button"
               onClick={() => setZoneFilter(isSelected ? 'ALL' : z.zone)}
-              className={`text-left rounded-xl border p-4 transition bg-white dark:bg-slate-900 ${
+              className={`text-left rounded-xl border p-4 transition bg-[#FFFFFF] dark:bg-[#1D2334] ${
                 isSelected
                   ? 'border-indigo-500 ring-1 ring-indigo-500'
-                  : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                  : 'border-[#232A3F]/10 dark:border-[#EEF0F6]/10 hover:border-slate-300 dark:hover:border-slate-700'
               }`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   {meta.icon}
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">{z.zone}</p>
+                    <p className="text-sm font-semibold text-[#232A3F] dark:text-[#EEF0F6] truncate">{z.zone}</p>
                     <p className="text-xs text-slate-500 truncate">{z.gate}</p>
                   </div>
                 </div>
@@ -192,7 +236,7 @@ export function ParkingPage() {
                 </span>
               </div>
 
-              <div className="mt-3 h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex">
+              <div className="mt-3 h-2 w-full rounded-full bg-[#F6F3EC] dark:bg-[#141824] overflow-hidden flex">
                 {z.total > 0 && (
                   <>
                     <div className={meta.barClass} style={{ width: `${(z.occupied / z.total) * 100}%` }} />
@@ -246,12 +290,12 @@ export function ParkingPage() {
 
       {/* Active Vehicle / Slot Table */}
       {isLoading ? (
-        <Card className="p-10 text-center text-sm text-slate-500">Loading parking zones &amp; slots...</Card>
+        <Card className="overflow-hidden"><TableSkeleton rows={5} cols={5} /></Card>
       ) : (
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm table-auto">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-500 uppercase">
+              <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-xs text-slate-500 uppercase">
                 <tr>
                   <th className="px-4 py-3 text-left font-medium">Slot</th>
                   <th className="px-3 py-3 text-left font-medium">Zone &amp; Gate</th>
@@ -263,7 +307,7 @@ export function ParkingPage() {
                   <th className="px-4 py-3 text-right font-medium">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                 {filteredSlots.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="px-4 py-8 text-center text-slate-500">No parking slots match your filters.</td>
@@ -271,8 +315,8 @@ export function ParkingPage() {
                 ) : filteredSlots.map((slot) => {
                   const zMeta = ZONE_META[slot.zone] ?? ZONE_META.Staff;
                   return (
-                    <tr key={slot.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
-                      <td className="px-4 py-3 whitespace-nowrap font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                    <tr key={slot.id} className="hover:bg-[#F6F3EC]/50 dark:hover:bg-[#252D42]/50">
+                      <td className="px-4 py-3 whitespace-nowrap font-semibold tabular-nums text-[#232A3F] dark:text-[#EEF0F6]">
                         {slot.slotCode}
                       </td>
                       <td className="px-3 py-3 whitespace-nowrap">
@@ -296,7 +340,7 @@ export function ParkingPage() {
                       </td>
                       <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums text-xs font-medium">
                         {Number(slot.feeDue) > 0 ? (
-                          <span className="text-slate-900 dark:text-slate-100">{fmtCurrency(slot.feeDue)}</span>
+                          <span className="text-[#232A3F] dark:text-[#EEF0F6]">{fmtCurrency(slot.feeDue)}</span>
                         ) : (
                           <span className="text-slate-400">—</span>
                         )}

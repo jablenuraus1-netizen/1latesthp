@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, AlertTriangle, Plus, Search, Wrench } from 'lucide-react';
+import { Activity, AlertTriangle, CheckCircle2, Plus, Search, ShieldAlert, Wrench } from 'lucide-react';
 import {
   CartesianGrid,
   Line,
@@ -13,7 +13,8 @@ import {
 } from 'recharts';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard, buildSeriesFromDates } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { fmtDateOnly, fmtDateTime, fmtEnum, sortByNameAsc } from '../../lib/utils';
 
@@ -108,8 +109,8 @@ export function LisQcPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">LIS Analyzer QC</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">LIS Analyzer QC</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Levey-Jennings QC control charts (Mean, ±1SD, ±2SD, ±3SD), Westgard rules (1-2s, 1-3s, 2-2s), calibration status, and corrective action log.
           </p>
         </div>
@@ -119,12 +120,57 @@ export function LisQcPage() {
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="p-4"><p className="text-xs font-medium text-slate-500">Total QC Runs</p><p className="text-2xl font-bold mt-1">{rows.length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-emerald-600">In Control (Pass)</p><p className="text-2xl font-bold text-emerald-600 mt-1">{rows.length - oocCount}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-rose-600">Out of Control</p><p className="text-2xl font-bold text-rose-600 mt-1">{oocCount}</p><p className="text-[11px] text-slate-500">1-3s / 2-2s violations</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-amber-600">Warning (1-2s)</p><p className="text-2xl font-bold text-amber-600 mt-1">{warnCount}</p></Card>
-      </div>
+      {(() => {
+        const inControl = rows.length - oocCount;
+        const passPct = rows.length > 0 ? Math.round((inControl / rows.length) * 100) : 0;
+        return (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <KpiCard
+              tone="sky"
+              title="Total QC Runs"
+              value={rows.length}
+              icon={Activity}
+              subtitle={`${analyzers.length} ${analyzers.length === 1 ? 'analyzer' : 'analyzers'} monitored`}
+              sparkData={buildSeriesFromDates(rows, (r) => r.testedAt)}
+              trendIcon="activity"
+              loading={isLoading}
+              onClick={() => { setAnalyzerFilter('ALL'); setLevelFilter('ALL'); }}
+            />
+            <KpiCard
+              tone="aqua"
+              title="In Control (Pass)"
+              value={inControl}
+              icon={CheckCircle2}
+              subtitle="Within Westgard limits"
+              progress={rows.length > 0 ? passPct : undefined}
+              progressLabel={rows.length > 0 ? `${passPct}% pass rate` : undefined}
+              badge={rows.length > 0 && oocCount === 0 ? { tone: 'ok', label: 'Nominal' } : undefined}
+              trendIcon="up"
+              loading={isLoading}
+            />
+            <KpiCard
+              tone="butter"
+              title="Out of Control"
+              value={oocCount}
+              icon={AlertTriangle}
+              subtitle="1-3s / 2-2s violations"
+              trendIcon="none"
+              badge={oocCount > 0 ? { tone: 'critical', label: 'CAPA Needed' } : { tone: 'ok', label: 'None' }}
+              loading={isLoading}
+            />
+            <KpiCard
+              tone="lime"
+              title="Warning (1-2s)"
+              value={warnCount}
+              icon={ShieldAlert}
+              subtitle={warnCount > 0 ? 'Monitor repeat control runs' : 'Single 2SD warning threshold'}
+              trendIcon="none"
+              badge={warnCount > 0 ? { tone: 'warning', label: 'Watch' } : { tone: 'ok', label: 'Stable' }}
+              loading={isLoading}
+            />
+          </div>
+        );
+      })()}
 
       {/* Filters */}
       <Card className="p-3 flex flex-wrap gap-2.5">
@@ -194,11 +240,11 @@ export function LisQcPage() {
       {/* Table */}
       <Card className="overflow-x-auto">
         {isLoading ? (
-          <p className="p-6 text-sm text-slate-500">Loading QC samples...</p>
+          <TableSkeleton rows={5} cols={5} />
         ) : (
           <table className="w-full text-sm text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-800/50">
+              <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500 bg-[#F6F3EC]/70 dark:bg-[#141824]/70">
                 <th className="px-3.5 py-2.5">Analyzer / Analyte</th>
                 <th className="px-3.5 py-2.5">Lot # / Level</th>
                 <th className="px-3.5 py-2.5">Result / Mean / SD</th>
@@ -210,9 +256,9 @@ export function LisQcPage() {
             </thead>
             <tbody>
               {filtered.map((r: any) => (
-                <tr key={r.id} className={`border-b border-slate-100 dark:border-slate-800/60 align-top ${r.outOfControl ? 'bg-rose-50/30 dark:bg-rose-950/10' : ''}`}>
+                <tr key={r.id} className={`border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60 align-top ${r.outOfControl ? 'bg-rose-50/30 dark:bg-rose-950/10' : ''}`}>
                   <td className="px-3.5 py-3">
-                    <div className="font-semibold text-slate-900 dark:text-slate-100">{r.analyzer}</div>
+                    <div className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">{r.analyzer}</div>
                     <div className="text-xs text-slate-500">{r.analyte} ({r.unit})</div>
                   </td>
                   <td className="px-3.5 py-3 font-mono text-xs whitespace-nowrap">

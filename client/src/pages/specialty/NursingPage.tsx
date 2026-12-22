@@ -9,7 +9,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 import { DOSAGE_ROUTES } from '../../lib/options';
@@ -102,8 +103,8 @@ export function NursingPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Nursing Station</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Nursing Station</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Full care plans, structured MAR with co-sign attribution, vitals flowsheet, and SBAR shift handovers.
           </p>
         </div>
@@ -121,23 +122,60 @@ export function NursingPage() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="p-4"><p className="text-xs font-medium text-slate-500">Active Care Plans</p><p className="text-2xl font-bold mt-1">{carePlans.filter((c) => c.status === 'ACTIVE').length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-emerald-600">MAR Doses Given</p><p className="text-2xl font-bold text-emerald-600 mt-1">{mar.filter((m) => m.status === 'GIVEN').length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-blue-600">Co-Signed Entries</p><p className="text-2xl font-bold text-blue-600 mt-1">{mar.filter((m) => Boolean(m.coSignedBy)).length}</p></Card>
-        <Card className="p-4"><p className="text-xs font-medium text-indigo-600">SBAR Handovers</p><p className="text-2xl font-bold text-indigo-600 mt-1">{handovers.length}</p></Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          title="Active Care Plans"
+          value={carePlans.filter((c) => c.status === 'ACTIVE').length}
+          icon={ClipboardList}
+          tone="sky"
+          loading={isLoading}
+          subtitle={`${carePlans.length} total care plans`}
+          trendIcon="none"
+          onClick={() => setTab('plans')}
+        />
+        <KpiCard
+          title="MAR Doses Given"
+          value={mar.filter((m) => m.status === 'GIVEN').length}
+          icon={CheckCircle2}
+          tone="lime"
+          loading={isLoading}
+          subtitle={`${mar.length} total MAR entries`}
+          progress={mar.length > 0 ? Math.round((mar.filter((m) => m.status === 'GIVEN').length / mar.length) * 100) : 0}
+          trendIcon="none"
+          onClick={() => setTab('mar')}
+        />
+        <KpiCard
+          title="Co-Signed Entries"
+          value={mar.filter((m) => Boolean(m.coSignedBy)).length}
+          icon={ShieldCheck}
+          tone="aqua"
+          loading={isLoading}
+          subtitle="Dual-nurse verified"
+          trendIcon="none"
+          onClick={() => setTab('mar')}
+        />
+        <KpiCard
+          title="SBAR Handovers"
+          value={handovers.length}
+          icon={ClipboardList}
+          tone="butter"
+          loading={isLoading}
+          subtitle={`${vitals.length} vitals logged`}
+          trendIcon="activity"
+          onClick={() => setTab('handover')}
+        />
       </div>
 
       {/* Tabs + Search */}
       <Card className="p-3 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-0.5">
+        <div className="inline-flex rounded-lg border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 bg-[#FFFFFF] dark:bg-[#1D2334] p-0.5">
           {([
             ['plans', `Care Plans (${carePlans.length})`],
             ['mar', `MAR (${mar.length})`],
             ['vitals', `Vitals Flowsheet (${vitals.length})`],
             ['handover', `SBAR Handover (${handovers.length})`],
           ] as const).map(([key, label]) => (
-            <button key={key} type="button" onClick={() => setTab(key)} className={`px-3 py-1.5 rounded-md text-xs font-medium transition ${tab === key ? 'bg-emerald-600 text-white' : 'text-slate-600 dark:text-slate-300'}`}>
+            <button key={key} type="button" onClick={() => setTab(key)} className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${tab === key ? 'bg-[#7FD1C3] text-[#232A3F]' : 'text-slate-600 dark:text-slate-300'}`}>
               {label}
             </button>
           ))}
@@ -151,12 +189,12 @@ export function NursingPage() {
       </Card>
 
       {isLoading ? (
-        <Card className="p-6 text-sm text-slate-500">Loading nursing station...</Card>
+        <Card className="overflow-hidden"><TableSkeleton rows={5} cols={5} /></Card>
       ) : tab === 'plans' ? (
         <Card className="overflow-x-auto">
           <table className="w-full text-sm text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-800/50">
+              <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500 bg-[#F6F3EC]/70 dark:bg-[#141824]/70">
                 <th className="px-3.5 py-2.5">Patient</th>
                 <th className="px-3.5 py-2.5">Nursing Care Plan</th>
                 <th className="px-3.5 py-2.5">Status</th>
@@ -165,7 +203,7 @@ export function NursingPage() {
             </thead>
             <tbody>
               {filteredPlans.map((c: any) => (
-                <tr key={c.id} className="border-b border-slate-100 dark:border-slate-800/60 align-top">
+                <tr key={c.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60 align-top">
                   <td className="px-3.5 py-2.5 whitespace-nowrap">
                     <div className="font-medium">{c.patientName}</div>
                     {c.bedLabel && <div className="text-xs text-slate-500">{c.bedLabel}</div>}
@@ -182,7 +220,7 @@ export function NursingPage() {
         <Card className="overflow-x-auto">
           <table className="w-full text-sm text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-800/50">
+              <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500 bg-[#F6F3EC]/70 dark:bg-[#141824]/70">
                 <th className="px-3.5 py-2.5">Patient</th>
                 <th className="px-3.5 py-2.5">Medication</th>
                 <th className="px-3.5 py-2.5">Dose</th>
@@ -195,7 +233,7 @@ export function NursingPage() {
             </thead>
             <tbody>
               {filteredMar.map((m: any) => (
-                <tr key={m.id} className="border-b border-slate-100 dark:border-slate-800/60 align-top">
+                <tr key={m.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60 align-top">
                   <td className="px-3.5 py-2.5 whitespace-nowrap">
                     <div className="font-medium">{m.patientName}</div>
                   </td>
@@ -244,7 +282,7 @@ export function NursingPage() {
         <Card className="overflow-x-auto">
           <table className="w-full text-sm text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-800/50">
+              <tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500 bg-[#F6F3EC]/70 dark:bg-[#141824]/70">
                 <th className="px-3.5 py-2.5">Patient</th>
                 <th className="px-3.5 py-2.5">Temp</th>
                 <th className="px-3.5 py-2.5">HR</th>
@@ -256,7 +294,7 @@ export function NursingPage() {
             </thead>
             <tbody>
               {vitals.map((v: any) => (
-                <tr key={v.id} className="border-b border-slate-100 dark:border-slate-800/60">
+                <tr key={v.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/60">
                   <td className="px-3.5 py-2.5"><div className="font-medium">{v.patientName}</div></td>
                   <td className="px-3.5 py-2.5 font-mono text-xs">{v.temperatureC ?? '—'}°C</td>
                   <td className="px-3.5 py-2.5 font-mono text-xs">{v.heartRate ?? '—'} bpm</td>
@@ -283,9 +321,9 @@ export function NursingPage() {
                 <span className="text-xs text-slate-500">{h.author} · {fmtDateTime(h.createdAt)}</span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
-                <div className="rounded bg-slate-50 dark:bg-slate-800/50 p-2.5"><strong>S — Situation:</strong> {h.situation}</div>
-                <div className="rounded bg-slate-50 dark:bg-slate-800/50 p-2.5"><strong>B — Background:</strong> {h.background || '—'}</div>
-                <div className="rounded bg-slate-50 dark:bg-slate-800/50 p-2.5"><strong>A — Assessment:</strong> {h.assessment || '—'}</div>
+                <div className="rounded bg-[#F6F3EC]/70 dark:bg-[#141824]/70 p-2.5"><strong>S — Situation:</strong> {h.situation}</div>
+                <div className="rounded bg-[#F6F3EC]/70 dark:bg-[#141824]/70 p-2.5"><strong>B — Background:</strong> {h.background || '—'}</div>
+                <div className="rounded bg-[#F6F3EC]/70 dark:bg-[#141824]/70 p-2.5"><strong>A — Assessment:</strong> {h.assessment || '—'}</div>
                 <div className="rounded bg-emerald-50/70 dark:bg-emerald-950/30 p-2.5"><strong>R — Recommendation:</strong> {h.recommendation}</div>
               </div>
             </Card>
@@ -307,7 +345,7 @@ export function NursingPage() {
                 searchPlaceholder="Search patient name..."
               />
             </div>
-            <div><label className="block text-xs font-medium text-slate-600 mb-1">Care Plan *</label><textarea required rows={3} value={planForm.plan} onChange={(e) => setPlanForm({ ...planForm, plan: e.target.value })} className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm" /></div>
+            <div><label className="block text-xs font-medium text-slate-600 mb-1">Care Plan *</label><textarea required rows={3} value={planForm.plan} onChange={(e) => setPlanForm({ ...planForm, plan: e.target.value })} className="w-full rounded-lg border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 bg-white dark:bg-slate-950 px-3 py-2 text-sm" /></div>
             <div><label className="block text-xs font-medium text-slate-600 mb-1">Status</label><Select value={planForm.status} onChange={(e) => setPlanForm({ ...planForm, status: e.target.value })}><option value="ACTIVE">Active</option><option value="COMPLETED">Completed</option><option value="HOLD">Hold</option></Select></div>
             <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="secondary" onClick={() => setPlanOpen(false)}>Cancel</Button><Button type="submit">Save Care Plan</Button></div>
           </form>
@@ -357,10 +395,10 @@ export function NursingPage() {
               <div><label className="block text-xs font-medium text-slate-600 mb-1">Shift</label><Select value={sbarForm.shift} onChange={(e) => setSbarForm({ ...sbarForm, shift: e.target.value })}><option>Evening → Night</option><option>Morning → Evening</option><option>Night → Morning</option></Select></div>
               <div><label className="block text-xs font-medium text-slate-600 mb-1">Patient / Ward</label><Input required value={sbarForm.patientLabel} onChange={(e) => setSbarForm({ ...sbarForm, patientLabel: e.target.value })} placeholder="e.g., Ward A · Bed 4" /></div>
             </div>
-            <div><label className="block text-xs font-medium text-slate-600 mb-1">Situation *</label><textarea required rows={2} value={sbarForm.situation} onChange={(e) => setSbarForm({ ...sbarForm, situation: e.target.value })} className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm" /></div>
-            <div><label className="block text-xs font-medium text-slate-600 mb-1">Background</label><textarea rows={2} value={sbarForm.background} onChange={(e) => setSbarForm({ ...sbarForm, background: e.target.value })} className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm" /></div>
-            <div><label className="block text-xs font-medium text-slate-600 mb-1">Assessment</label><textarea rows={2} value={sbarForm.assessment} onChange={(e) => setSbarForm({ ...sbarForm, assessment: e.target.value })} className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm" /></div>
-            <div><label className="block text-xs font-medium text-slate-600 mb-1">Recommendation *</label><textarea required rows={2} value={sbarForm.recommendation} onChange={(e) => setSbarForm({ ...sbarForm, recommendation: e.target.value })} className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm" /></div>
+            <div><label className="block text-xs font-medium text-slate-600 mb-1">Situation *</label><textarea required rows={2} value={sbarForm.situation} onChange={(e) => setSbarForm({ ...sbarForm, situation: e.target.value })} className="w-full rounded-lg border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 bg-white dark:bg-slate-950 px-3 py-2 text-sm" /></div>
+            <div><label className="block text-xs font-medium text-slate-600 mb-1">Background</label><textarea rows={2} value={sbarForm.background} onChange={(e) => setSbarForm({ ...sbarForm, background: e.target.value })} className="w-full rounded-lg border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 bg-white dark:bg-slate-950 px-3 py-2 text-sm" /></div>
+            <div><label className="block text-xs font-medium text-slate-600 mb-1">Assessment</label><textarea rows={2} value={sbarForm.assessment} onChange={(e) => setSbarForm({ ...sbarForm, assessment: e.target.value })} className="w-full rounded-lg border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 bg-white dark:bg-slate-950 px-3 py-2 text-sm" /></div>
+            <div><label className="block text-xs font-medium text-slate-600 mb-1">Recommendation *</label><textarea required rows={2} value={sbarForm.recommendation} onChange={(e) => setSbarForm({ ...sbarForm, recommendation: e.target.value })} className="w-full rounded-lg border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 bg-white dark:bg-slate-950 px-3 py-2 text-sm" /></div>
             <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="secondary" onClick={() => setSbarOpen(false)}>Cancel</Button><Button type="submit">Post Handover</Button></div>
           </form>
         </QuickModal>

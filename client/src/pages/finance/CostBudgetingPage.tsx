@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, FileDown, Pencil, Plus, Search, Trash2, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { SearchableSelect } from '../../components/ui/SearchableSelect';
 import { downloadCsvFile, fmtCurrency, sortByNameAsc } from '../../lib/utils';
@@ -76,7 +77,7 @@ export function CostBudgetingPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Cost &amp; Budgeting</h1>
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Cost &amp; Budgeting</h1>
           <p className="text-sm text-slate-500">Department fiscal budgets, actual spend tracking, utilization, and variance analysis.</p>
         </div>
         <div className="flex gap-2">
@@ -87,11 +88,46 @@ export function CostBudgetingPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Card className="p-4 flex items-center gap-3"><Wallet className="h-5 w-5 text-blue-600 shrink-0" /><div><p className="text-xs text-slate-500">Total Allocated</p><p className="text-xl font-bold">{fmtCurrency(kpis.allocated)}</p></div></Card>
-        <Card className="p-4 flex items-center gap-3"><TrendingDown className="h-5 w-5 text-amber-600 shrink-0" /><div><p className="text-xs text-slate-500">Total Spent</p><p className="text-xl font-bold text-amber-600">{fmtCurrency(kpis.spent)}</p></div></Card>
-        <Card className="p-4 flex items-center gap-3"><TrendingUp className="h-5 w-5 text-emerald-600 shrink-0" /><div><p className="text-xs text-slate-500">Remaining Balance</p><p className={`text-xl font-bold ${kpis.remaining >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>{fmtCurrency(kpis.remaining)}</p></div></Card>
-        <Card className="p-4 flex items-center gap-3"><Building2 className="h-5 w-5 text-indigo-600 shrink-0" /><div><p className="text-xs text-slate-500">Overall Utilization</p><p className="text-xl font-bold">{kpis.util}%</p></div></Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          title="Total Allocated"
+          value={fmtCurrency(kpis.allocated)}
+          icon={Wallet}
+          tone="sky"
+          loading={isLoading}
+          subtitle={`${filtered.length} department budgets`}
+          trendIcon="none"
+        />
+        <KpiCard
+          title="Total Spent"
+          value={fmtCurrency(kpis.spent)}
+          icon={TrendingDown}
+          tone="butter"
+          loading={isLoading}
+          subtitle="Actual recorded spend"
+          progress={Math.min(100, Number(kpis.util ?? 0))}
+          trendIcon="down"
+        />
+        <KpiCard
+          title="Remaining Balance"
+          value={fmtCurrency(kpis.remaining)}
+          icon={TrendingUp}
+          tone="lime"
+          loading={isLoading}
+          subtitle={kpis.remaining >= 0 ? 'Within fiscal plan' : 'Over allocated budget'}
+          badge={kpis.remaining >= 0 ? { tone: 'ok', label: 'On Budget' } : { tone: 'critical', label: 'Over' }}
+          trendIcon="none"
+        />
+        <KpiCard
+          title="Overall Utilization"
+          value={`${kpis.util}%`}
+          icon={Building2}
+          tone="aqua"
+          loading={isLoading}
+          subtitle="Spent vs. allocated"
+          progress={Math.min(100, Number(kpis.util ?? 0))}
+          trendIcon="activity"
+        />
       </div>
 
       <Card className="p-4 space-y-3">
@@ -107,15 +143,15 @@ export function CostBudgetingPage() {
         </div>
 
         <div className="overflow-x-auto">
-          {isLoading ? <p className="text-sm text-slate-500 py-6 text-center">Loading budgets...</p> : (
+          {isLoading ? <TableSkeleton rows={5} cols={5} /> : (
             <table className="w-full text-sm text-left border-collapse">
-              <thead><tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-900"><th className="px-3 py-2.5">Department</th><th className="px-3 py-2.5">Fiscal Year</th><th className="px-3 py-2.5 text-right">Allocated</th><th className="px-3 py-2.5 text-right">Spent</th><th className="px-3 py-2.5 text-right">Remaining / Variance</th><th className="px-3 py-2.5 w-44">% Utilized</th><th className="px-3 py-2.5 text-right">Actions</th></tr></thead>
+              <thead><tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-900"><th className="px-3 py-2.5">Department</th><th className="px-3 py-2.5">Fiscal Year</th><th className="px-3 py-2.5 text-right">Allocated</th><th className="px-3 py-2.5 text-right">Spent</th><th className="px-3 py-2.5 text-right">Remaining / Variance</th><th className="px-3 py-2.5 w-44">% Utilized</th><th className="px-3 py-2.5 text-right">Actions</th></tr></thead>
               <tbody>
                 {filtered.map((b) => {
                   const pct = Math.min(100, Math.max(0, Number(b.utilizationPct ?? 0)));
                   const over = Number(b.remaining) < 0;
                   return (
-                    <tr key={b.id} className="border-b border-slate-100 dark:border-slate-800/70">
+                    <tr key={b.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/70">
                       <td className="px-3 py-2.5">
                         <div className="font-medium">{b.department?.name ?? b.departmentName ?? '—'}</div>
                       </td>

@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArrowRightLeft, Box, Calendar, FileDown, Landmark, Pencil, Plus, Search, Trash2, Wallet, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { Avatar } from '../../components/ui/Avatar';
 import { PhotoUploader } from '../../components/ui/PhotoUploader';
@@ -108,7 +109,7 @@ export function FixedAssetsPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Fixed Assets</h1>
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Fixed Assets</h1>
           <p className="text-sm text-slate-500">Capital asset register, Net Book Value, depreciation schedules, transfers, and disposals.</p>
         </div>
         <div className="flex gap-2">
@@ -117,11 +118,46 @@ export function FixedAssetsPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Card className="p-4 flex items-center gap-3"><Box className="h-5 w-5 text-blue-600 shrink-0" /><div><p className="text-xs text-slate-500">Total Assets ({kpis.activeCount} Active)</p><p className="text-xl font-bold">{kpis.count}</p></div></Card>
-        <Card className="p-4 flex items-center gap-3"><Landmark className="h-5 w-5 text-indigo-600 shrink-0" /><div><p className="text-xs text-slate-500">Gross Acquisition Cost</p><p className="text-xl font-bold">{fmtCurrency(kpis.grossCost)}</p></div></Card>
-        <Card className="p-4 flex items-center gap-3"><Archive className="h-5 w-5 text-amber-600 shrink-0" /><div><p className="text-xs text-slate-500">Accumulated Depreciation</p><p className="text-xl font-bold text-amber-600">{fmtCurrency(kpis.accumDep)}</p></div></Card>
-        <Card className="p-4 flex items-center gap-3"><Wallet className="h-5 w-5 text-emerald-600 shrink-0" /><div><p className="text-xs text-slate-500">Total Net Book Value</p><p className="text-xl font-bold text-emerald-600">{fmtCurrency(kpis.nbv)}</p></div></Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <KpiCard
+          title="Total Assets"
+          value={kpis.count}
+          icon={Box}
+          tone="sky"
+          loading={isLoading}
+          subtitle={`${kpis.activeCount} active in service`}
+          progress={kpis.count > 0 ? Math.round((kpis.activeCount / kpis.count) * 100) : 0}
+          trendIcon="none"
+          onClick={() => setStatusFilter('')}
+        />
+        <KpiCard
+          title="Gross Acquisition Cost"
+          value={fmtCurrency(kpis.grossCost)}
+          icon={Landmark}
+          tone="aqua"
+          loading={isLoading}
+          subtitle="Original purchase value"
+          trendIcon="none"
+        />
+        <KpiCard
+          title="Accum. Depreciation"
+          value={fmtCurrency(kpis.accumDep)}
+          icon={Archive}
+          tone="butter"
+          loading={isLoading}
+          subtitle={kpis.grossCost > 0 ? `${Math.round((kpis.accumDep / kpis.grossCost) * 100)}% depreciated` : 'Straight-line basis'}
+          progress={kpis.grossCost > 0 ? Math.round((kpis.accumDep / kpis.grossCost) * 100) : 0}
+          trendIcon="down"
+        />
+        <KpiCard
+          title="Total Net Book Value"
+          value={fmtCurrency(kpis.nbv)}
+          icon={Wallet}
+          tone="lime"
+          loading={isLoading}
+          subtitle="Current carrying value"
+          trendIcon="none"
+        />
       </div>
 
       <Card className="p-4 space-y-3">
@@ -139,12 +175,12 @@ export function FixedAssetsPage() {
         </div>
 
         <div className="overflow-x-auto">
-          {isLoading ? <p className="text-sm text-slate-500 py-6 text-center">Loading fixed assets...</p> : (
+          {isLoading ? <TableSkeleton rows={5} cols={5} /> : (
             <table className="w-full text-sm text-left border-collapse">
-              <thead><tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-900"><th className="px-3 py-2.5">Asset</th><th className="px-3 py-2.5">Dept / Location</th><th className="px-3 py-2.5">Serial / Warranty</th><th className="px-3 py-2.5 text-right">Cost / NBV</th><th className="px-3 py-2.5">Depreciation Terms</th><th className="px-3 py-2.5">Status</th><th className="px-3 py-2.5 text-right">Actions</th></tr></thead>
+              <thead><tr className="border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 text-xs uppercase text-slate-500 bg-slate-50 dark:bg-slate-900"><th className="px-3 py-2.5">Asset</th><th className="px-3 py-2.5">Dept / Location</th><th className="px-3 py-2.5">Serial / Warranty</th><th className="px-3 py-2.5 text-right">Cost / NBV</th><th className="px-3 py-2.5">Depreciation Terms</th><th className="px-3 py-2.5">Status</th><th className="px-3 py-2.5 text-right">Actions</th></tr></thead>
               <tbody>
                 {filtered.map((a) => (
-                  <tr key={a.id} className="border-b border-slate-100 dark:border-slate-800/70 align-top">
+                  <tr key={a.id} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8/70 align-top">
                     <td className="px-3 py-2.5">
                       <div className="flex items-start gap-2.5">
                         {a.photoUrl ? (
@@ -256,10 +292,10 @@ export function FixedAssetsPage() {
             </div>
             <div className="max-h-72 overflow-y-auto">
               <table className="w-full text-xs border-collapse">
-                <thead><tr className="border-b border-slate-200 dark:border-slate-700 text-slate-500"><th className="py-2 text-left">Year</th><th className="py-2 text-right">Opening NBV</th><th className="py-2 text-right">Annual Dep.</th><th className="py-2 text-right">Accumulated</th><th className="py-2 text-right">Closing NBV</th></tr></thead>
+                <thead><tr className="border-b border-[#232A3F]/12 dark:border-[#EEF0F6]/12 text-slate-500"><th className="py-2 text-left">Year</th><th className="py-2 text-right">Opening NBV</th><th className="py-2 text-right">Annual Dep.</th><th className="py-2 text-right">Accumulated</th><th className="py-2 text-right">Closing NBV</th></tr></thead>
                 <tbody>
                   {(schedAsset.schedule ?? []).map((row: any) => (
-                    <tr key={row.year} className="border-b border-slate-100 dark:border-slate-800">
+                    <tr key={row.year} className="border-b border-[#232A3F]/8 dark:border-[#EEF0F6]/8">
                       <td className="py-1.5 font-mono font-semibold">{row.year}</td>
                       <td className="py-1.5 text-right">{fmtCurrency(Number(row.openingNbv))}</td>
                       <td className="py-1.5 text-right text-amber-600">{fmtCurrency(Number(row.depreciation))}</td>
@@ -311,15 +347,15 @@ export function FixedAssetsPage() {
           onClick={() => setPhotoPreview(null)}
         >
           <div
-            className="relative max-w-2xl w-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 p-4 shadow-2xl"
+            className="relative max-w-2xl w-full bg-[#FFFFFF] dark:bg-[#1D2334] rounded-xl border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 p-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-200 dark:border-slate-800">
-              <h3 className="font-semibold text-slate-900 dark:text-white truncate">{photoPreview.title}</h3>
+            <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10">
+              <h3 className="font-semibold text-[#232A3F] dark:text-[#EEF0F6] truncate">{photoPreview.title}</h3>
               <button
                 type="button"
                 onClick={() => setPhotoPreview(null)}
-                className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="p-1 rounded-lg text-slate-500 hover:bg-[#F6F3EC] dark:hover:bg-[#252D42]"
               >
                 <X className="w-4 h-4" />
               </button>

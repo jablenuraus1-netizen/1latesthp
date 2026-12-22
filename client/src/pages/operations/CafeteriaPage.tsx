@@ -7,12 +7,15 @@ import {
   Plus,
   Search,
   ShieldAlert,
+  ShoppingBag,
   Thermometer,
   Utensils,
+  Wallet,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal } from '../../components/ui/QuickModal';
 import { downloadCsvFile, fmtCurrency, fmtDateTime, fmtEnum, sortByNameAsc } from '../../lib/utils';
 
@@ -212,8 +215,8 @@ export function CafeteriaPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Cafeteria &amp; Dietary</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Cafeteria &amp; Dietary</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             Patient diet-synced meal plans, NPO tray holds, staff/visitor POS summary, kitchen prep batches, and food safety logs.
           </p>
         </div>
@@ -250,52 +253,72 @@ export function CafeteriaPage() {
       )}
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">POS Revenue Today</p>
-          <p className="text-2xl font-bold tabular-nums text-emerald-600 mt-1">
-            {fmtCurrency(summary.totalPosRevenue ?? 0)}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5">Avg ticket {fmtCurrency(summary.avgTicket ?? 0)}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Staff / Visitor Orders</p>
-          <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100 mt-1">
-            {summary.staffOrdersCount ?? 0}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5">{summary.availableItems ?? 0} of {summary.menuItems ?? 0} items active</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">Patient Trays</p>
-          <p className="text-2xl font-bold tabular-nums text-indigo-600 mt-1">
-            {summary.patientTrays ?? 0}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5">{batches.length} kitchen prep batches</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500">NPO Safety Holds</p>
-          <p className={`text-2xl font-bold tabular-nums mt-1 ${(summary.npoFlagged ?? 0) > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-            {summary.npoFlagged ?? 0}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5">Synced from Diet Orders</p>
-        </Card>
-        <Card className="p-4 col-span-2 lg:col-span-1">
-          <p className="text-xs font-medium text-slate-500">Temp Alerts</p>
-          <p className={`text-2xl font-bold tabular-nums mt-1 ${(summary.tempAlerts ?? 0) > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
-            {summary.tempAlerts ?? 0}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5">Of {tempLogs.length} safety checks</p>
-        </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+        <KpiCard
+          title="POS Revenue Today"
+          value={fmtCurrency(summary.totalPosRevenue ?? 0)}
+          icon={Wallet}
+          tone="aqua"
+          subtitle={`Avg ticket ${fmtCurrency(summary.avgTicket ?? 0)}`}
+          onClick={() => setTab('menu')}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Staff / Visitor Orders"
+          value={summary.staffOrdersCount ?? 0}
+          icon={ShoppingBag}
+          tone="sky"
+          subtitle={`${summary.availableItems ?? 0} of ${summary.menuItems ?? 0} items active`}
+          onClick={() => setTab('menu')}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Patient Trays"
+          value={summary.patientTrays ?? 0}
+          icon={Utensils}
+          tone="lime"
+          subtitle={`${batches.length} kitchen prep ${batches.length === 1 ? 'batch' : 'batches'}`}
+          onClick={() => setTab('batches')}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="NPO Safety Holds"
+          value={summary.npoFlagged ?? 0}
+          icon={ShieldAlert}
+          tone="butter"
+          subtitle="Synced from Diet Orders"
+          badge={
+            (summary.npoFlagged ?? 0) > 0
+              ? { tone: 'critical', label: 'Hold Active' }
+              : { tone: 'ok', label: 'Clear' }
+          }
+          onClick={() => setTab('npo')}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Temp Alerts"
+          value={summary.tempAlerts ?? 0}
+          icon={Thermometer}
+          tone={(summary.tempAlerts ?? 0) > 0 ? 'butter' : 'aqua'}
+          subtitle={`Of ${tempLogs.length} safety checks`}
+          badge={
+            (summary.tempAlerts ?? 0) > 0
+              ? { tone: 'warning', label: 'Check' }
+              : { tone: 'ok', label: 'Safe' }
+          }
+          onClick={() => setTab('temps')}
+          loading={isLoading}
+        />
       </div>
 
       {/* Tabs & Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800/80">
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-full bg-[#F6F3EC] dark:bg-[#141824] border border-[#232A3F]/8 dark:border-[#EEF0F6]/8">
           <button
             type="button"
             onClick={() => setTab('menu')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap shrink-0 ${
-              tab === 'menu' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-400'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-full transition whitespace-nowrap shrink-0 ${
+              tab === 'menu' ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm' : 'text-slate-600 dark:text-slate-400'
             }`}
           >
             Menu &amp; Diets ({menu.length})
@@ -303,8 +326,8 @@ export function CafeteriaPage() {
           <button
             type="button"
             onClick={() => setTab('batches')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap shrink-0 ${
-              tab === 'batches' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-400'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-full transition whitespace-nowrap shrink-0 ${
+              tab === 'batches' ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm' : 'text-slate-600 dark:text-slate-400'
             }`}
           >
             Prep Batches ({batches.length})
@@ -312,8 +335,8 @@ export function CafeteriaPage() {
           <button
             type="button"
             onClick={() => setTab('temps')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap shrink-0 ${
-              tab === 'temps' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-400'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-full transition whitespace-nowrap shrink-0 ${
+              tab === 'temps' ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm' : 'text-slate-600 dark:text-slate-400'
             }`}
           >
             Food Safety Temps ({tempLogs.length})
@@ -321,8 +344,8 @@ export function CafeteriaPage() {
           <button
             type="button"
             onClick={() => setTab('npo')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap shrink-0 ${
-              tab === 'npo' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-400'
+            className={`px-3 py-1.5 text-xs font-semibold rounded-full transition whitespace-nowrap shrink-0 ${
+              tab === 'npo' ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm' : 'text-slate-600 dark:text-slate-400'
             }`}
           >
             NPO Check ({npoChecks.length})
@@ -355,12 +378,12 @@ export function CafeteriaPage() {
       </div>
 
       {isLoading ? (
-        <Card className="p-10 text-center text-sm text-slate-500">Loading cafeteria &amp; dietary data...</Card>
+        <Card className="overflow-hidden"><TableSkeleton rows={5} cols={5} /></Card>
       ) : tab === 'menu' ? (
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm table-auto">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-500 uppercase">
+              <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-xs text-slate-500 uppercase">
                 <tr>
                   <th className="px-4 py-3 text-left font-medium">Menu Item</th>
                   <th className="px-3 py-3 text-left font-medium">Diet Type</th>
@@ -371,18 +394,18 @@ export function CafeteriaPage() {
                   <th className="px-4 py-3 text-right font-medium">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                 {filteredMenu.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="px-4 py-8 text-center text-slate-500">No menu items match the selected filters.</td>
                   </tr>
                 ) : filteredMenu.map((item) => (
-                  <tr key={item.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                  <tr key={item.id} className="hover:bg-[#F6F3EC]/50 dark:hover:bg-[#252D42]/50">
                     <td className="px-4 py-3">
                       <div className="flex items-start gap-2">
                         <Utensils className="h-4 w-4 text-slate-400 mt-0.5 shrink-0" />
                         <div className="min-w-0">
-                          <p className="font-medium text-slate-900 dark:text-slate-100">{item.name}</p>
+                          <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">{item.name}</p>
                           <p className="text-xs text-slate-500">{item.category} · {item.mealSlot}</p>
                         </div>
                       </div>
@@ -394,7 +417,7 @@ export function CafeteriaPage() {
                       <div>{item.calories} kcal</div>
                       <div className="text-slate-400">Na {item.sodiumMg}mg · {item.carbsG}g carbs</div>
                     </td>
-                    <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums font-medium text-slate-900 dark:text-slate-100">
+                    <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums font-medium text-[#232A3F] dark:text-[#EEF0F6]">
                       {fmtCurrency(item.price)}
                     </td>
                     <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums text-xs">
@@ -426,7 +449,7 @@ export function CafeteriaPage() {
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm table-auto">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-500 uppercase">
+              <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-xs text-slate-500 uppercase">
                 <tr>
                   <th className="px-4 py-3 text-left font-medium">Batch</th>
                   <th className="px-3 py-3 text-left font-medium">Diet &amp; Meal</th>
@@ -437,18 +460,18 @@ export function CafeteriaPage() {
                   <th className="px-4 py-3 text-right font-medium">Update Stage</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                 {filteredBatches.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="px-4 py-8 text-center text-slate-500">No kitchen prep batches match the current filters.</td>
                   </tr>
                 ) : filteredBatches.map((b) => (
-                  <tr key={b.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                  <tr key={b.id} className="hover:bg-[#F6F3EC]/50 dark:hover:bg-[#252D42]/50">
                     <td className="px-4 py-3 whitespace-nowrap">
                       <div className="flex items-center gap-2">
                         <Flame className="h-4 w-4 text-amber-500 shrink-0" />
                         <div>
-                          <p className="font-semibold text-slate-900 dark:text-slate-100">{b.dietType} · {b.mealSlot}</p>
+                          <p className="font-semibold text-[#232A3F] dark:text-[#EEF0F6]">{b.dietType} · {b.mealSlot}</p>
                           <p className="text-xs text-slate-500">{fmtDateTime(b.updatedAt)}</p>
                         </div>
                       </div>
@@ -460,7 +483,7 @@ export function CafeteriaPage() {
                       </div>
                     </td>
                     <td className="px-3 py-3 text-slate-700 dark:text-slate-200">{b.wardTarget}</td>
-                    <td className="px-3 py-3 text-right tabular-nums font-semibold text-slate-900 dark:text-slate-100">{b.trays}</td>
+                    <td className="px-3 py-3 text-right tabular-nums font-semibold text-[#232A3F] dark:text-[#EEF0F6]">{b.trays}</td>
                     <td className="px-3 py-3 text-right tabular-nums text-xs">
                       <span className={`font-semibold ${Number(b.tempC) >= 60 ? 'text-emerald-600' : 'text-amber-600'}`}>
                         {Number(b.tempC).toFixed(1)}°C
@@ -491,7 +514,7 @@ export function CafeteriaPage() {
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm table-auto">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-500 uppercase">
+              <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-xs text-slate-500 uppercase">
                 <tr>
                   <th className="px-4 py-3 text-left font-medium">Station</th>
                   <th className="px-3 py-3 text-left font-medium">Zone</th>
@@ -502,14 +525,14 @@ export function CafeteriaPage() {
                   <th className="px-4 py-3 text-right font-medium">Logged At</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                 {filteredTemps.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="px-4 py-8 text-center text-slate-500">No temperature logs recorded.</td>
                   </tr>
                 ) : filteredTemps.map((t) => (
-                  <tr key={t.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
-                    <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{t.station}</td>
+                  <tr key={t.id} className="hover:bg-[#F6F3EC]/50 dark:hover:bg-[#252D42]/50">
+                    <td className="px-4 py-3 font-medium text-[#232A3F] dark:text-[#EEF0F6]">{t.station}</td>
                     <td className="px-3 py-3 whitespace-nowrap text-slate-600 dark:text-slate-300">{t.zone}</td>
                     <td className={`px-3 py-3 text-right whitespace-nowrap tabular-nums font-bold ${t.status === 'ALERT' ? 'text-rose-600' : 'text-emerald-600'}`}>
                       {Number(t.tempC).toFixed(1)}°C
@@ -532,7 +555,7 @@ export function CafeteriaPage() {
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm table-auto">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-500 uppercase">
+              <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-xs text-slate-500 uppercase">
                 <tr>
                   <th className="px-4 py-3 text-left font-medium">Patient</th>
                   <th className="px-3 py-3 text-left font-medium">Diet Order</th>
@@ -541,7 +564,7 @@ export function CafeteriaPage() {
                   <th className="px-4 py-3 text-right font-medium">Ordered At</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                 {filteredNpo.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
@@ -551,7 +574,7 @@ export function CafeteriaPage() {
                 ) : filteredNpo.map((n) => (
                   <tr key={n.id} className="hover:bg-rose-50/40 dark:hover:bg-rose-950/20">
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <p className="font-medium text-slate-900 dark:text-slate-100">{n.patientName}</p>
+                      <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">{n.patientName}</p>
                     </td>
                     <td className="px-3 py-3 whitespace-nowrap">
                       <Badge tone="rose">{n.dietType}</Badge>

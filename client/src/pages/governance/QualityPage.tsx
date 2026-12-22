@@ -26,7 +26,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../../lib/api';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/Primitives';
+import { Badge, Button, Card, Input, Select, TableSkeleton } from '../../components/ui/Primitives';
+import { KpiCard } from '../../components/ui/KpiCard';
 import { QuickModal, downloadAuthFile } from '../../components/ui/QuickModal';
 import { downloadCsvFile, fmtDateOnly, fmtEnum, sortByNameAsc } from '../../lib/utils';
 import {
@@ -218,8 +219,8 @@ export function QualityPage() {
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Quality &amp; Accreditation</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <h1 className="text-2xl font-bold text-[#232A3F] dark:text-[#EEF0F6]">Quality &amp; Accreditation</h1>
+          <p className="text-sm text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
             NABH, JCI &amp; ISO readiness, department compliance scores, patient safety indicators, CAPA tracking, and mock audits.
           </p>
         </div>
@@ -237,38 +238,60 @@ export function QualityPage() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Accreditation Readiness</p>
-          <p className="text-2xl font-bold tabular-nums text-emerald-600 mt-1">{summary.overallReadiness ?? 0}%</p>
-          <p className="text-xs text-slate-500 mt-0.5">
-            {summary.checklistMet ?? checklist.filter((i) => i.status === 'MET').length} met, {summary.checklistInProgress ?? checklist.filter((i) => i.status === 'IN_PROGRESS').length} in progress of {summary.checklistTotal ?? checklist.length} (weighted)
-          </p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Avg Audit Score</p>
-          <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100 mt-1">{summary.avgCompliance ?? 0}%</p>
-          <p className="text-xs text-slate-500 mt-0.5">Across {audits.length} formal audits</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Indicators On Track</p>
-          <p className="text-2xl font-bold tabular-nums text-blue-600 mt-1">
-            {summary.indicatorsOnTrack ?? 0}/{summary.indicatorsTotal ?? 0}
-          </p>
-          <p className="text-xs text-slate-500 mt-0.5">Infection, fall &amp; med safety</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Open CAPA Items</p>
-          <p className="text-2xl font-bold tabular-nums text-amber-600 mt-1">{summary.openCapas ?? 0}</p>
-          <p className={`text-xs mt-0.5 ${(summary.overdueCapas ?? 0) > 0 ? 'text-rose-600 font-medium' : 'text-slate-500'}`}>
-            {summary.overdueCapas ?? 0} overdue action{summary.overdueCapas === 1 ? '' : 's'}
-          </p>
-        </Card>
-        <Card className="p-4 col-span-2 lg:col-span-1">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Upcoming Mock Audits</p>
-          <p className="text-2xl font-bold tabular-nums text-indigo-600 mt-1">{summary.upcomingMockAudits ?? 0}</p>
-          <p className="text-xs text-slate-500 mt-0.5">{summary.totalIncidents ?? incidents.length} total · {summary.openIncidents ?? 0} open {summary.openIncidents === 1 ? 'incident' : 'incidents'}</p>
-        </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+        <KpiCard
+          title="Accreditation Readiness"
+          value={`${summary.overallReadiness ?? 0}%`}
+          icon={ShieldCheck}
+          tone="aqua"
+          subtitle={`${summary.checklistMet ?? checklist.filter((i) => i.status === 'MET').length} met, ${summary.checklistInProgress ?? checklist.filter((i) => i.status === 'IN_PROGRESS').length} in progress of ${summary.checklistTotal ?? checklist.length} (weighted)`}
+          progress={summary.overallReadiness ?? 0}
+          progressLabel={`${summary.overallReadiness ?? 0}% ready`}
+          onClick={() => { setTab('checklist'); setStatusFilter('ALL'); }}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Avg Audit Score"
+          value={`${summary.avgCompliance ?? 0}%`}
+          icon={ClipboardCheck}
+          tone="sky"
+          subtitle={`Across ${audits.length} formal ${audits.length === 1 ? 'audit' : 'audits'}`}
+          progress={summary.avgCompliance ?? 0}
+          onClick={() => { setTab('audits'); setStatusFilter('ALL'); }}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Indicators On Track"
+          value={`${summary.indicatorsOnTrack ?? 0}/${summary.indicatorsTotal ?? 0}`}
+          icon={CheckCircle2}
+          tone="lime"
+          subtitle="Infection, fall & med safety"
+          onClick={() => { setTab('overview'); setStatusFilter('ON_TRACK'); }}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Open CAPA Items"
+          value={summary.openCapas ?? 0}
+          icon={AlertTriangle}
+          tone="butter"
+          subtitle={`${summary.overdueCapas ?? 0} overdue ${summary.overdueCapas === 1 ? 'action' : 'actions'}`}
+          badge={
+            (summary.overdueCapas ?? 0) > 0
+              ? { tone: 'critical', label: `${summary.overdueCapas} overdue` }
+              : { tone: 'ok', label: 'On schedule' }
+          }
+          onClick={() => { setTab('capa'); setStatusFilter('OPEN'); }}
+          loading={isLoading}
+        />
+        <KpiCard
+          title="Upcoming Mock Audits"
+          value={summary.upcomingMockAudits ?? 0}
+          icon={Calendar}
+          tone="sky"
+          subtitle={`${summary.totalIncidents ?? incidents.length} total · ${summary.openIncidents ?? 0} open ${summary.openIncidents === 1 ? 'incident' : 'incidents'}`}
+          onClick={() => { setTab('incidents'); setStatusFilter('ALL'); }}
+          loading={isLoading}
+        />
       </div>
 
       {/* Standard Readiness Strip */}
@@ -278,13 +301,13 @@ export function QualityPage() {
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <ShieldCheck className="h-4 w-4 text-slate-500 shrink-0" />
-                <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                <span className="text-sm font-semibold text-[#232A3F] dark:text-[#EEF0F6] whitespace-nowrap">
                   {std.standard} Readiness
                 </span>
               </div>
-              <span className="text-sm font-bold tabular-nums text-slate-900 dark:text-slate-100">{std.readinessPct}%</span>
+              <span className="text-sm font-bold tabular-nums text-[#232A3F] dark:text-[#EEF0F6]">{std.readinessPct}%</span>
             </div>
-            <div className="mt-2.5 h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <div className="mt-2.5 h-2 w-full rounded-full bg-[#F6F3EC] dark:bg-[#141824] overflow-hidden">
               <div className={`h-full rounded-full transition-all ${STD_COLORS[std.standard] ?? 'bg-emerald-600'}`} style={{ width: `${std.readinessPct}%` }} />
             </div>
             <div className="mt-2 flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
@@ -300,7 +323,7 @@ export function QualityPage() {
 
       {/* Tabs & Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800/80">
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-full bg-[#F6F3EC] dark:bg-[#141824] border border-[#232A3F]/8 dark:border-[#EEF0F6]/8">
           {([
             ['overview', 'Overview & Indicators'],
             ['checklist', `Checklist (${checklist.length})`],
@@ -312,9 +335,9 @@ export function QualityPage() {
               key={k}
               type="button"
               onClick={() => { setTab(k); setStatusFilter('ALL'); }}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition whitespace-nowrap shrink-0 ${
+              className={`px-3 py-1.5 text-xs font-semibold rounded-full transition whitespace-nowrap shrink-0 ${
                 tab === k
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm'
+                  ? 'bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
@@ -371,7 +394,7 @@ export function QualityPage() {
       </div>
 
       {isLoading ? (
-        <Card className="p-10 text-center text-sm text-slate-500">Loading quality &amp; accreditation data...</Card>
+        <Card className="overflow-hidden"><TableSkeleton rows={5} cols={5} /></Card>
       ) : tab === 'overview' ? (
         <div className="space-y-4">
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
@@ -379,7 +402,7 @@ export function QualityPage() {
             <Card className="p-5">
               <div className="flex items-center justify-between gap-2 mb-4">
                 <div>
-                  <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Department Compliance Scores</h2>
+                  <h2 className="text-base font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Department Compliance Scores</h2>
                   <p className="text-xs text-slate-500">Target accreditation threshold: 90%</p>
                 </div>
               </div>
@@ -398,7 +421,7 @@ export function QualityPage() {
                         </span>
                       </div>
                     </div>
-                    <div className="relative h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                    <div className="relative h-2.5 w-full rounded-full bg-[#F6F3EC] dark:bg-[#141824] overflow-hidden">
                       <div
                         className={`h-full rounded-full ${d.score >= 90 ? 'bg-emerald-500' : d.score >= 80 ? 'bg-amber-500' : 'bg-rose-500'}`}
                         style={{ width: `${Math.min(100, d.score)}%` }}
@@ -414,7 +437,7 @@ export function QualityPage() {
             <Card className="p-5 flex flex-col">
               <div className="flex items-center justify-between gap-2 mb-3">
                 <div>
-                  <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Readiness Comparison</h2>
+                  <h2 className="text-base font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Readiness Comparison</h2>
                   <p className="text-xs text-slate-500">Latest audit &amp; checklist rollup by unit</p>
                 </div>
               </div>
@@ -438,9 +461,9 @@ export function QualityPage() {
 
           {/* Quality Indicator Tracking */}
           <Card className="overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10">
               <div>
-                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Patient Safety &amp; Quality Indicators</h2>
+                <h2 className="text-base font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Patient Safety &amp; Quality Indicators</h2>
                 <p className="text-xs text-slate-500">Tracking infection rate, fall rate, medication error rate, and clinical targets</p>
               </div>
               <Button variant="secondary" onClick={() => setIndicatorModal(true)} className="whitespace-nowrap shrink-0 text-xs py-1.5">
@@ -449,7 +472,7 @@ export function QualityPage() {
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-500 uppercase">
+                <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-xs text-slate-500 uppercase">
                   <tr>
                     <th className="text-left px-4 py-3 font-medium">Indicator</th>
                     <th className="text-left px-4 py-3 font-medium">Category &amp; Dept</th>
@@ -459,11 +482,11 @@ export function QualityPage() {
                     <th className="text-left px-4 py-3 font-medium">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                   {filteredIndicators.map((ind) => (
-                    <tr key={ind.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                    <tr key={ind.id} className="hover:bg-[#F6F3EC]/60 dark:hover:bg-[#252D42]/60">
                       <td className="px-4 py-3">
-                        <p className="font-medium text-slate-900 dark:text-slate-100">{ind.name}</p>
+                        <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">{ind.name}</p>
                         <p className="text-xs text-slate-500">{ind.period} · {ind.direction === 'LOWER_BETTER' ? 'Lower is better' : 'Higher is better'}</p>
                       </td>
                       <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
@@ -473,7 +496,7 @@ export function QualityPage() {
                       <td className="px-4 py-3 text-right tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
                         {ind.direction === 'LOWER_BETTER' ? '≤ ' : '≥ '}{ind.target}{ind.unit === '%' ? '%' : ` ${ind.unit}`}
                       </td>
-                      <td className="px-4 py-3 text-right tabular-nums font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                      <td className="px-4 py-3 text-right tabular-nums font-semibold text-[#232A3F] dark:text-[#EEF0F6] whitespace-nowrap">
                         {ind.actual}{ind.unit === '%' ? '%' : ` ${ind.unit}`}
                       </td>
                       <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
@@ -503,7 +526,7 @@ export function QualityPage() {
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-500 uppercase">
+              <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-xs text-slate-500 uppercase">
                 <tr>
                   <th className="text-left px-4 py-3 font-medium">Standard</th>
                   <th className="text-left px-4 py-3 font-medium">Requirement</th>
@@ -512,14 +535,14 @@ export function QualityPage() {
                   <th className="text-right px-4 py-3 font-medium">Update</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                 {filteredChecklist.map((item) => (
-                  <tr key={item.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                  <tr key={item.id} className="hover:bg-[#F6F3EC]/60 dark:hover:bg-[#252D42]/60">
                     <td className="px-4 py-3 whitespace-nowrap align-top">
                       <Badge tone={item.standard === 'NABH' ? 'emerald' : item.standard === 'JCI' ? 'blue' : 'indigo'}>{item.standard}</Badge>
                     </td>
                     <td className="px-4 py-3 align-top">
-                      <p className="font-medium text-slate-900 dark:text-slate-100">{item.requirement}</p>
+                      <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">{item.requirement}</p>
                       <p className="text-xs text-slate-500 mt-0.5">{item.chapter}{item.evidenceNote ? ` · ${item.evidenceNote}` : ''}</p>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap align-top text-xs">
@@ -556,7 +579,7 @@ export function QualityPage() {
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-500 uppercase">
+              <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-xs text-slate-500 uppercase">
                 <tr>
                   <th className="text-left px-4 py-3 font-medium">Root Cause &amp; Action Plan</th>
                   <th className="text-left px-4 py-3 font-medium">Source</th>
@@ -567,11 +590,11 @@ export function QualityPage() {
                   <th className="text-right px-4 py-3 font-medium">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                 {filteredCapas.map((c) => (
-                  <tr key={c.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                  <tr key={c.id} className="hover:bg-[#F6F3EC]/60 dark:hover:bg-[#252D42]/60">
                     <td className="px-4 py-3 align-top min-w-[240px]">
-                      <p className="font-medium text-slate-900 dark:text-slate-100">{c.title}</p>
+                      <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">{c.title}</p>
                       <p className="text-xs text-slate-500 mt-0.5">Root cause: {c.rootCause}</p>
                       <p className="text-xs text-emerald-700 dark:text-emerald-400 mt-0.5">Plan: {c.actionPlan}</p>
                     </td>
@@ -628,7 +651,7 @@ export function QualityPage() {
           <Card className="p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <div>
-                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Upcoming Mock-Audit Schedule</h2>
+                <h2 className="text-base font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Upcoming Mock-Audit Schedule</h2>
                 <p className="text-xs text-slate-500">Pre-survey tracer walks across critical hospital units</p>
               </div>
               <Button variant="secondary" onClick={() => setMockModal(true)} className="text-xs py-1.5 whitespace-nowrap shrink-0">
@@ -637,10 +660,10 @@ export function QualityPage() {
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {mockAudits.map((m) => (
-                <div key={m.id} className="rounded-lg border border-slate-200 dark:border-slate-800 p-4 flex flex-col justify-between gap-3">
+                <div key={m.id} className="rounded-2xl border border-[#232A3F]/10 dark:border-[#EEF0F6]/10 p-4 flex flex-col justify-between gap-3">
                   <div>
                     <div className="flex items-start justify-between gap-2">
-                      <p className="font-semibold text-sm text-slate-900 dark:text-slate-100">{m.title}</p>
+                      <p className="font-semibold text-sm text-[#232A3F] dark:text-[#EEF0F6]">{m.title}</p>
                       <Badge tone={m.status === 'COMPLETED' ? 'emerald' : m.status === 'IN_PROGRESS' ? 'amber' : 'blue'}>
                         {fmtEnum(m.status)}
                       </Badge>
@@ -648,7 +671,7 @@ export function QualityPage() {
                     <p className="text-xs text-slate-500 mt-1">{m.standard} · {m.department} · Lead: {m.leadAuditor}</p>
                     <p className="text-xs text-slate-600 dark:text-slate-300 mt-2">{m.scope}</p>
                   </div>
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#232A3F]/8 dark:border-[#EEF0F6]/8">
                     <span className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 tabular-nums">
                       <Clock className="h-3.5 w-3.5" /> {fmtDateOnly(m.scheduledDate)}
                     </span>
@@ -669,13 +692,13 @@ export function QualityPage() {
 
           {/* Completed Audit History with PDF */}
           <Card className="overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800">
-              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Completed Accreditation Audits</h2>
+            <div className="px-5 py-4 border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10">
+              <h2 className="text-base font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Completed Accreditation Audits</h2>
               <p className="text-xs text-slate-500">Download official PDF audit reports for survey binders</p>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-500 uppercase">
+                <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-xs text-slate-500 uppercase">
                   <tr>
                     <th className="text-left px-4 py-3 font-medium">Standard</th>
                     <th className="text-left px-4 py-3 font-medium">Audit Area &amp; Findings</th>
@@ -685,18 +708,18 @@ export function QualityPage() {
                     <th className="text-right px-4 py-3 font-medium">Report</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                   {audits.map((a) => (
-                    <tr key={a.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                    <tr key={a.id} className="hover:bg-[#F6F3EC]/60 dark:hover:bg-[#252D42]/60">
                       <td className="px-4 py-3 whitespace-nowrap">
                         <Badge tone={a.standard === 'NABH' ? 'emerald' : a.standard === 'JCI' ? 'blue' : 'indigo'}>{a.standard}</Badge>
                       </td>
                       <td className="px-4 py-3">
-                        <p className="font-medium text-slate-900 dark:text-slate-100">{a.area}</p>
+                        <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">{a.area}</p>
                         <p className="text-xs text-slate-500 mt-0.5">{a.findings || 'No critical non-conformities recorded.'}</p>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-xs text-slate-600 dark:text-slate-300">{a.leadAuditor}</td>
-                      <td className="px-4 py-3 whitespace-nowrap text-right tabular-nums font-semibold text-slate-900 dark:text-slate-100">{a.score}%</td>
+                      <td className="px-4 py-3 whitespace-nowrap text-right tabular-nums font-semibold text-[#232A3F] dark:text-[#EEF0F6]">{a.score}%</td>
                       <td className="px-4 py-3 whitespace-nowrap text-xs text-slate-500 tabular-nums">{fmtDateOnly(a.auditedAt)}</td>
                       <td className="px-4 py-3 whitespace-nowrap text-right">
                         <Button
@@ -716,9 +739,9 @@ export function QualityPage() {
         </div>
       ) : (
         <Card className="overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10">
             <div>
-              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Safety Incident &amp; Near-Miss Log</h2>
+              <h2 className="text-base font-semibold text-[#232A3F] dark:text-[#EEF0F6]">Safety Incident &amp; Near-Miss Log</h2>
               <p className="text-xs text-slate-500">Non-punitive safety reporting linked to CAPA investigations</p>
             </div>
             <Button variant="secondary" onClick={() => setIncidentModal(true)} className="text-xs py-1.5 whitespace-nowrap shrink-0">
@@ -727,7 +750,7 @@ export function QualityPage() {
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-500 uppercase">
+              <thead className="bg-[#F6F3EC]/70 dark:bg-[#141824]/70 text-xs text-slate-500 uppercase">
                 <tr>
                   <th className="text-left px-4 py-3 font-medium">Event &amp; Description</th>
                   <th className="text-left px-4 py-3 font-medium">Unit / Reporter</th>
@@ -736,11 +759,11 @@ export function QualityPage() {
                   <th className="text-left px-4 py-3 font-medium">Date</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#232A3F]/8 dark:divide-[#EEF0F6]/8">
                 {incidents.map((inc) => (
-                  <tr key={inc.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                  <tr key={inc.id} className="hover:bg-[#F6F3EC]/60 dark:hover:bg-[#252D42]/60">
                     <td className="px-4 py-3">
-                      <p className="font-medium text-slate-900 dark:text-slate-100">{inc.type}</p>
+                      <p className="font-medium text-[#232A3F] dark:text-[#EEF0F6]">{inc.type}</p>
                       <p className="text-xs text-slate-500 mt-0.5">{inc.description}</p>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-xs">
