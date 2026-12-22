@@ -16,6 +16,7 @@ import { isNavItemActive, NAV_GROUPS, NAV_ITEMS, NavGroupId, NavItem } from '../
 import { getNavIcon } from '../../lib/navIcons';
 import { useAuthStore } from '../../store/auth.store';
 import { useFavoritesStore } from '../../store/favorites.store';
+import { useUiStore } from '../../store/ui.store';
 import { usePermission } from '../../hooks/usePermission';
 import { Avatar } from '../ui/Avatar';
 
@@ -38,6 +39,7 @@ export function SidebarRail() {
   const logout = useAuthStore((s) => s.logout);
   const { hasRole } = usePermission();
   const { pinned, togglePin } = useFavoritesStore();
+  const openUniversalSearch = useUiStore((s) => s.openUniversalSearch);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -45,6 +47,7 @@ export function SidebarRail() {
   const [collapsed, setCollapsed] = useState<boolean>(initial.collapsed);
   const [manualOverride, setManualOverride] = useState<boolean>(initial.manual);
   const [expandedGroupId, setExpandedGroupId] = useState<NavGroupId | null>('overview');
+  const [quickFilter, setQuickFilter] = useState('');
   const [groupFilter, setGroupFilter] = useState('');
   const [collapsedFlyoutGroup, setCollapsedFlyoutGroup] = useState<NavGroupId | null>(null);
   const [hoveredCollapsedGroup, setHoveredCollapsedGroup] = useState<{
@@ -224,14 +227,14 @@ export function SidebarRail() {
 
   return (
     <div ref={containerRef} className="hidden md:flex py-3 pl-3 shrink-0 z-40 relative">
-      {/* Floating Rounded Sidebar Card (76px compact on Tablet 768-1279px, 264px full rail on Desktop 1280px+) */}
+      {/* Floating Rounded Sidebar Card (80px compact on Tablet 768-1279px, 264px full rail on Desktop 1280px+) */}
       <aside
         aria-label="Primary navigation"
         className={`${
-          collapsed ? 'w-[76px]' : 'w-[264px]'
+          collapsed ? 'w-[80px]' : 'w-[264px]'
         } h-full rounded-[24px] bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] border border-[#232A3F]/8 dark:border-[#EEF0F6]/10 shadow-[0_10px_35px_rgba(35,42,63,0.07)] dark:shadow-2xl flex flex-col overflow-hidden transition-[width] duration-200 ease-out`}
       >
-        {/* Top Brand Header */}
+        {/* Top Brand Header + Quick Filter / Search Trigger */}
         <div className={`pt-4 pb-3 shrink-0 ${collapsed ? 'px-3' : 'px-4'}`}>
           <div className={`flex items-center ${collapsed ? 'flex-col gap-2.5' : 'justify-between gap-2'}`}>
             <button
@@ -261,11 +264,52 @@ export function SidebarRail() {
             </button>
           </div>
 
-          {!collapsed && (
-            <div className="mt-2.5 flex items-center gap-2 pl-0.5 text-xs font-medium text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
-              <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
-              <span className="truncate">Hospital Command · Live Ops</span>
-            </div>
+          {!collapsed ? (
+            <>
+              <div className="mt-2.5 flex items-center gap-2 pl-0.5 text-xs font-medium text-[#232A3F]/65 dark:text-[#EEF0F6]/65">
+                <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
+                <span className="truncate">Hospital Command · Live Ops</span>
+              </div>
+
+              {/* Compact Quick-Filter Input for Sidebar Modules */}
+              <div className="relative mt-3">
+                <Search className="h-4 w-4 text-[#232A3F]/45 dark:text-[#EEF0F6]/45 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={quickFilter}
+                  onChange={(e) => setQuickFilter(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape' && quickFilter) {
+                      e.stopPropagation();
+                      setQuickFilter('');
+                    }
+                  }}
+                  placeholder="Quick-filter modules…"
+                  aria-label="Filter sidebar modules"
+                  className="w-full rounded-full bg-[#F6F3EC] dark:bg-[#141824] border border-[#232A3F]/10 dark:border-[#EEF0F6]/12 pl-9 pr-8 py-1.5 text-xs text-[#232A3F] dark:text-[#EEF0F6] placeholder:text-[#232A3F]/45 dark:placeholder:text-[#EEF0F6]/45 outline-none focus:border-[#7FD1C3] focus:ring-2 focus:ring-[#7FD1C3]/30 transition"
+                />
+                {quickFilter && (
+                  <button
+                    type="button"
+                    onClick={() => setQuickFilter('')}
+                    aria-label="Clear module filter"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 h-5 w-5 rounded-full flex items-center justify-center text-[#232A3F]/50 dark:text-[#EEF0F6]/50 hover:text-[#232A3F] dark:hover:text-[#EEF0F6]"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openUniversalSearch('')}
+              aria-label="Open universal search"
+              title="Universal Search (Ctrl+K)"
+              className="mt-3 mx-auto h-11 w-11 rounded-full bg-[#F6F3EC] dark:bg-[#141824] border border-[#232A3F]/12 dark:border-[#EEF0F6]/12 flex items-center justify-center text-[#232A3F] dark:text-[#EEF0F6] hover:bg-[#7FD1C3] hover:text-[#232A3F] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7FD1C3]"
+            >
+              <Search className="h-5 w-5" />
+            </button>
           )}
         </div>
 
@@ -279,11 +323,21 @@ export function SidebarRail() {
           {visibleGroups.map((group) => {
             const GroupIcon = getNavIcon(group.icon);
             const rawItems = visibleItemsByGroup.get(group.id) ?? [];
+            const globalMatches = quickFilter.trim()
+              ? filterItems(rawItems, quickFilter)
+              : rawItems;
+            if (!collapsed && quickFilter.trim() && globalMatches.length === 0) {
+              return null;
+            }
             const isActiveGroup = activeGroupId === group.id;
-            const isExpanded = !collapsed && expandedGroupId === group.id;
+            const isExpanded = !collapsed && (Boolean(quickFilter.trim()) || expandedGroupId === group.id);
             const isPillHighlighted =
               isExpanded || (collapsed && (collapsedFlyoutGroup === group.id || isActiveGroup));
-            const filteredItems = isExpanded ? filterItems(rawItems, groupFilter) : [];
+            const filteredItems = isExpanded
+              ? quickFilter.trim()
+                ? globalMatches
+                : filterItems(rawItems, groupFilter)
+              : [];
             const subGrouped = isExpanded ? groupItemsWithSubgroups(filteredItems) : null;
 
             if (collapsed) {
@@ -488,6 +542,22 @@ export function SidebarRail() {
               </div>
             );
           })}
+          {!collapsed &&
+            quickFilter.trim() &&
+            visibleGroups.every((g) => filterItems(visibleItemsByGroup.get(g.id) ?? [], quickFilter).length === 0) && (
+              <div className="px-3 py-6 text-center space-y-1.5">
+                <p className="text-xs font-semibold text-[#232A3F]/70 dark:text-[#EEF0F6]/70">
+                  No modules match &ldquo;{quickFilter.trim()}&rdquo;
+                </p>
+                <button
+                  type="button"
+                  onClick={() => openUniversalSearch(quickFilter.trim())}
+                  className="text-xs font-semibold text-[#232A3F] dark:text-[#7FD1C3] underline"
+                >
+                  Search patients &amp; records instead
+                </button>
+              </div>
+            )}
         </nav>
 
         {/* Bottom User Profile & Session Controls */}
@@ -568,7 +638,7 @@ export function SidebarRail() {
         <div
           role="menu"
           aria-label={collapsedFlyoutMeta.label}
-          className="fixed top-3 bottom-3 left-[100px] z-50 w-[260px] rounded-[24px] bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] border border-[#232A3F]/10 dark:border-[#EEF0F6]/12 shadow-2xl flex flex-col overflow-hidden"
+          className="fixed top-3 bottom-3 left-[104px] z-50 w-[260px] rounded-[24px] bg-[#FFFFFF] dark:bg-[#1D2334] text-[#232A3F] dark:text-[#EEF0F6] border border-[#232A3F]/10 dark:border-[#EEF0F6]/12 shadow-2xl flex flex-col overflow-hidden"
         >
           <div className="px-4 py-3.5 border-b border-[#232A3F]/10 dark:border-[#EEF0F6]/10 flex items-start justify-between gap-2 shrink-0">
             <div className="min-w-0">
@@ -619,7 +689,12 @@ export function SidebarRail() {
                 >
                   <Icon className="h-5 w-5 shrink-0" />
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold truncate">{item.label}</p>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {pinned.includes(item.to) && (
+                        <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-500" />
+                      )}
+                      <p className="text-xs font-semibold truncate">{item.label}</p>
+                    </div>
                     <p className={`text-[10.5px] truncate ${isCurrent ? 'opacity-75' : 'opacity-60'}`}>
                       {item.description}
                     </p>

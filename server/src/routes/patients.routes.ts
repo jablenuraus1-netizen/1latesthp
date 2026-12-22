@@ -13,21 +13,40 @@ import { findPatientDuplicates, mapPrismaError, sendDuplicate } from '../utils/d
 const router = Router();
 router.use(authenticate);
 
+function calcAgeYears(dob: Date | null | undefined): number | null {
+  if (!dob) return null;
+  const now = new Date();
+  let age = now.getFullYear() - dob.getFullYear();
+  const m = now.getMonth() - dob.getMonth();
+  if (m < 0 || (m === 0 && now.getDate() < dob.getDate())) age -= 1;
+  return age >= 0 ? age : null;
+}
+
 router.get('/', async (req, res) => {
   const page = Math.max(1, Number(req.query.page ?? 1));
-  const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 10)));
+  const limit = Math.min(500, Math.max(1, Number(req.query.limit ?? 25)));
   const search = String(req.query.search ?? '').trim();
   const gender = String(req.query.gender ?? '').trim();
   const bloodGroup = String(req.query.bloodGroup ?? '').trim();
   const city = String(req.query.city ?? '').trim();
   const includeArchived = req.query.includeArchived === 'true';
+  const statusFilter = String(req.query.status ?? '').trim().toUpperCase();
   const sortByRaw = String(req.query.sortBy ?? 'createdAt');
   const sortDir = String(req.query.sortDir ?? 'desc') === 'asc' ? 'asc' : 'desc';
-  const ALLOWED_SORT = new Set(['patientCode', 'firstName', 'lastName', 'gender', 'bloodGroup', 'city', 'createdAt']);
+  const ALLOWED_SORT = new Set(['patientCode', 'firstName', 'lastName', 'gender', 'bloodGroup', 'city', 'dateOfBirth', 'createdAt']);
   const sortBy = ALLOWED_SORT.has(sortByRaw) ? sortByRaw : 'createdAt';
 
+  const archiveClause =
+    statusFilter === 'ARCHIVED'
+      ? { OR: [{ deletedAt: { not: null } }, { isActive: false }] }
+      : statusFilter === 'ACTIVE'
+        ? { deletedAt: null, isActive: true }
+        : includeArchived
+          ? {}
+          : { deletedAt: null };
+
   const where = {
-    ...(includeArchived ? {} : { deletedAt: null }),
+    ...archiveClause,
     ...(gender ? { gender } : {}),
     ...(bloodGroup ? { bloodGroup } : {}),
     ...(city ? { city } : {}),
@@ -43,14 +62,96 @@ router.get('/', async (req, res) => {
             { guardianName: { contains: search } },
             { guardianPhone: { contains: search } },
             { city: { contains: search } },
+            { bloodGroup: { contains: search } },
           ],
         }
       : {}),
   };
-  const [items, total] = await Promise.all([
-    prisma.patient.findMany({ where, skip: (page - 1) * limit, take: limit, orderBy: { [sortBy]: sortDir } }),
+
+  const [rawItems, total] = await Promise.all([
+    prisma.patient.findMany({
+      where,
+      skip: (page - 1) * limit,
+      take: limit,
+      orderBy: { [sortBy]: sortDir },
+      include: {
+        appointments: {
+          where: { deletedAt: null },
+          take: 1,
+          orderBy: { scheduledAt: 'desc' },
+          select: {
+            scheduledAt: true,
+            status: true,
+            doctor: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                department: { select: { id: true, name: true } },
+              },
+            },
+          },
+        },
+        visits: {
+          take: 1,
+          orderBy: { visitDate: 'desc' },
+          select: { visitDate: true },
+        },
+        admissions: {
+          where: { status: 'ADMITTED' },
+          take: 1,
+          select: { id: true, admittedAt: true, bed: { select: { bedNumber: true, ward: { select: { name: true } } } } },
+        },
+        invoices: {
+          where: { status: { not: 'VOID' } },
+          select: { totalAmount: true, paidAmount: true, status: true },
+        },
+      },
+    }),
     prisma.patient.count({ where }),
   ]);
+
+  const items = rawItems.map((p) => {
+    const latestAppt = p.appointments[0] ?? null;
+    const latestVisit = p.visits[0] ?? null;
+    const activeAdm = p.admissions[0] ?? null;
+    const dueAmount = Math.max(
+      0,
+      p.invoices.reduce((sum, inv) => {
+        const bal = Number(inv.totalAmount ?? 0) - Number(inv.paidAmount ?? 0);
+        return bal > 0 ? sum + bal : sum;
+      }, 0),
+    );
+    const archived = Boolean(p.deletedAt) || p.isActive === false;
+    const doc = latestAppt?.doctor ?? null;
+    const doctorName = doc
+      ? /^dr\.?\s/i.test(`${doc.firstName} ${doc.lastName}`)
+        ? `${doc.firstName} ${doc.lastName}`
+        : `Dr. ${doc.firstName} ${doc.lastName}`
+      : null;
+    const lastVisitCandidates = [latestAppt?.scheduledAt, latestVisit?.visitDate, activeAdm?.admittedAt].filter(
+      (d): d is Date => d instanceof Date && !Number.isNaN(d.getTime()),
+    );
+    lastVisitCandidates.sort((a, b) => b.getTime() - a.getTime());
+
+    return {
+      ...p,
+      ageYears: calcAgeYears(p.dateOfBirth),
+      department: doc?.department?.name ?? activeAdm?.bed?.ward?.name ?? null,
+      doctorId: doc?.id ?? null,
+      doctorName,
+      lastVisitAt: lastVisitCandidates[0]?.toISOString() ?? null,
+      dueAmount: Math.round(dueAmount * 100) / 100,
+      isAdmitted: Boolean(activeAdm),
+      currentBed: activeAdm?.bed ? `${activeAdm.bed.ward?.name ?? 'Ward'} · ${activeAdm.bed.bedNumber}` : null,
+      statusLabel: archived ? 'ARCHIVED' : activeAdm ? 'ADMITTED' : 'ACTIVE',
+      appointments: undefined,
+      visits: undefined,
+      admissions: undefined,
+      invoices: undefined,
+    };
+  });
+
   return ok(res, { items, total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)) });
 });
 

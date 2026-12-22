@@ -37,6 +37,7 @@ import enterpriseRoutes from './routes/enterprise.routes';
 import crudRoutes from './routes/crud.routes';
 import uploadsRoutes, { getCandidateUploadDirs } from './routes/uploads.routes';
 import portalsRoutes from './routes/portals.routes';
+import searchRoutes from './routes/search.routes';
 
 const uploadDirs = getCandidateUploadDirs();
 for (const dir of uploadDirs) {
@@ -113,6 +114,7 @@ app.use('/api/enterprise', enterpriseRoutes);
 app.use('/api/crud', crudRoutes);
 app.use('/api/uploads', uploadsRoutes);
 app.use('/api/portals', portalsRoutes);
+app.use('/api/search', searchRoutes);
 
 app.use('/api', (_req, res) => res.status(404).json({ success: false, data: null, error: 'API endpoint not found' }));
 

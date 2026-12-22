@@ -4,9 +4,13 @@ interface UiState {
   darkMode: boolean;
   sidebarOpen: boolean;
   sidebarCollapsed: boolean;
+  universalSearchOpen: boolean;
+  universalSearchSeed: string;
   toggleDarkMode: () => void;
   setSidebarOpen: (open: boolean) => void;
   toggleSidebarCollapsed: () => void;
+  openUniversalSearch: (seed?: string) => void;
+  closeUniversalSearch: () => void;
 }
 
 const initialDark = localStorage.getItem('hms_dark') === 'true';
@@ -17,6 +21,8 @@ export const useUiStore = create<UiState>((set) => ({
   darkMode: initialDark,
   sidebarOpen: true,
   sidebarCollapsed: initialCollapsed,
+  universalSearchOpen: false,
+  universalSearchSeed: '',
   toggleDarkMode: () =>
     set((s) => {
       const next = !s.darkMode;
@@ -31,4 +37,6 @@ export const useUiStore = create<UiState>((set) => ({
       localStorage.setItem('hms_sidebar_collapsed', String(next));
       return { sidebarCollapsed: next };
     }),
+  openUniversalSearch: (seed = '') => set({ universalSearchOpen: true, universalSearchSeed: seed }),
+  closeUniversalSearch: () => set({ universalSearchOpen: false, universalSearchSeed: '' }),
 }));
